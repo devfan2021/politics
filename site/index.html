@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>七上道法 · 期末复习站</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#/home">
+      <span class="brand-badge">道法</span>
+      <span class="brand-text">七年级上册 · 期末复习站</span>
+    </a>
+    <nav class="nav" id="nav">
+      <a href="#/home" data-view="home">总览</a>
+      <a href="#/kno" data-view="kno">教材知识</a>
+      <a href="#/flash" data-view="flash">速记卡片</a>
+      <a href="#/quiz" data-view="quiz">刷题</a>
+      <a href="#/tips" data-view="tips">答题模板</a>
+      <a href="#/lib" data-view="lib">资料库</a>
+    </nav>
+    <div class="top-progress" id="topProgress" title="总体复习进度"></div>
+  </div>
+</header>
+<main id="app"></main>
+<div class="pdf-modal" id="pdfModal" hidden>
+  <div class="pdf-modal-bar">
+    <span id="pdfModalTitle"></span>
+    <button class="btn ghost" id="pdfModalClose">✕ 关闭</button>
+  </div>
+  <iframe id="pdfFrame" class="pdf-frame" title="PDF 预览"></iframe>
+</div>
+<footer class="foot">
+  <div class="topbar-inner">
+    <span>基于「人教道法七年级上册电子教材」整理 · 复习范围：第2课 ~ 第13课（已按要求剔除第一单元第一课）</span>
+    <span>辅助资料：知识梳理 / 必背重点 / 易错易混 / 名言警句 / 专项练习 / 月考卷 / 期中讲义</span>
+  </div>
+</footer>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
