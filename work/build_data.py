@@ -405,7 +405,6 @@ def main():
                         "sections": lesson_kno.get(no, []),
                         "pages": LESSONS[no]["pages"],
                         "map": LESSONS[no]["map"],
-                        "drill": f"assets/pdfs/drill-{no}.pdf",
                     }
                     for no in sorted(LESSONS) if LESSON_UNIT[no] == u
                 ],
@@ -447,6 +446,11 @@ def main():
         return 0
     for m in mc: m["unit"] = ul(m.get("lesson", 0))
     for s in subj: s["unit"] = ul(s.get("lesson", 0))
+
+    # lesson 1 removed from scope per user request: keep as placeholder
+    l1 = {"no": 1, "title": "开启初中生活", "sections": [], "pages": [1, 15],
+          "map": "assets/pdfs/map-1.pdf", "removed": True}
+    data["units"][0]["lessons"].insert(0, l1)
 
     js = "window.DATA = " + json.dumps(data, ensure_ascii=False, indent=1) + ";\n"
     with open("site/js/data.js", "w", encoding="utf-8") as f:

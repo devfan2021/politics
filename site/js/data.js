@@ -21,6 +21,17 @@ window.DATA = {
    "map": "assets/pdfs/map-1.pdf",
    "lessons": [
     {
+     "no": 1,
+     "title": "开启初中生活",
+     "sections": [],
+     "pages": [
+      1,
+      15
+     ],
+     "map": "assets/pdfs/map-1.pdf",
+     "removed": true
+    },
+    {
      "no": 2,
      "title": "正确认识自我",
      "sections": [
@@ -101,8 +112,7 @@ window.DATA = {
       16,
       23
      ],
-     "map": 1,
-     "drill": "assets/pdfs/drill-2.pdf"
+     "map": 1
     },
     {
      "no": 3,
@@ -149,8 +159,7 @@ window.DATA = {
       23,
       30
      ],
-     "map": 1,
-     "drill": "assets/pdfs/drill-3.pdf"
+     "map": 1
     }
    ]
   },
@@ -215,8 +224,7 @@ window.DATA = {
       33,
       41
      ],
-     "map": 2,
-     "drill": "assets/pdfs/drill-4.pdf"
+     "map": 2
     },
     {
      "no": 5,
@@ -269,8 +277,7 @@ window.DATA = {
       41,
       49
      ],
-     "map": 2,
-     "drill": "assets/pdfs/drill-5.pdf"
+     "map": 2
     },
     {
      "no": 6,
@@ -311,8 +318,7 @@ window.DATA = {
       49,
       57
      ],
-     "map": 2,
-     "drill": "assets/pdfs/drill-6.pdf"
+     "map": 2
     },
     {
      "no": 7,
@@ -380,8 +386,7 @@ window.DATA = {
       57,
       64
      ],
-     "map": 2,
-     "drill": "assets/pdfs/drill-7.pdf"
+     "map": 2
     }
    ]
   },
@@ -434,8 +439,7 @@ window.DATA = {
       67,
       74
      ],
-     "map": 3,
-     "drill": "assets/pdfs/drill-8.pdf"
+     "map": 3
     },
     {
      "no": 9,
@@ -488,8 +492,7 @@ window.DATA = {
       74,
       81
      ],
-     "map": 3,
-     "drill": "assets/pdfs/drill-9.pdf"
+     "map": 3
     },
     {
      "no": 10,
@@ -545,8 +548,7 @@ window.DATA = {
       81,
       88
      ],
-     "map": 3,
-     "drill": "assets/pdfs/drill-10.pdf"
+     "map": 3
     }
    ]
   },
@@ -599,8 +601,7 @@ window.DATA = {
       91,
       97
      ],
-     "map": 4,
-     "drill": "assets/pdfs/drill-11.pdf"
+     "map": 4
     },
     {
      "no": 12,
@@ -647,8 +648,7 @@ window.DATA = {
       97,
       102
      ],
-     "map": 4,
-     "drill": "assets/pdfs/drill-12.pdf"
+     "map": 4
     },
     {
      "no": 13,
@@ -689,8 +689,7 @@ window.DATA = {
       102,
       108
      ],
-     "map": 4,
-     "drill": "assets/pdfs/drill-13.pdf"
+     "map": 4
     }
    ]
   }
