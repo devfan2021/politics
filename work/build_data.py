@@ -375,6 +375,15 @@ def main():
     mc = parse_mc()
     subj = parse_subj()
 
+    import build_extra as BE
+    lesson_titles = {no: LESSONS[no]["title"] for no in range(2, 14) if no in LESSONS}
+    drills = BE.parse_drills(lesson_titles)
+    exams = BE.parse_exams()
+    early = BE.parse_early()
+    outline = BE.parse_outline()
+    sticker = BE.parse_sticker()
+    how = BE.parse_how()
+
     # attach kno content to lessons (lessons 2-13)
     lesson_kno = {}
     for u in kno.values():
@@ -408,6 +417,12 @@ def main():
         "quotes": quotes,
         "mc": mc,
         "subj": subj,
+        "drills": drills,
+        "exams": exams,
+        "early": early,
+        "outline": outline,
+        "sticker": sticker,
+        "how": how,
     }
     # drop lesson 1 references from must/easy/quotes per user requirement
     data["must52"] = [m for m in must if m.get("lesson") != 1]
@@ -444,6 +459,12 @@ def main():
     bad = [m["n"] for m in mc if len(m["options"]) != 4]
     print("mc missing options:", bad)
     print("subj:", len(subj), "no-lesson:", sum(1 for s in subj if s["lesson"] == 0))
+    print("drills:", {k: sum(len(s['items']) for s in v['sections']) for k, v in drills.items()})
+    print("exams:", [(e['id'], sum(len(s['items']) for s in e['sections'])) for e in exams])
+    print("early:", len(early), "outline:", len(outline), "sticker:", len(sticker), "how:", [len(d['blocks']) for d in how])
+    no_ans = {e['id']: [i['n'] for s in e['sections'] for i in s['items'] if i['type'] != 'text' and not i['answer']]
+              for e in exams}
+    print("exam items w/o answer:", {k: v[:6] for k, v in no_ans.items() if v})
 
 if __name__ == "__main__":
     main()

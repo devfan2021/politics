@@ -1,83 +1,110 @@
-/* Headless smoke test: run site/js/app.js in a fake DOM, exercise every view. */
-const fs = require("fs"), path = require("path"), vm = require("vm");
-const dir = "/Users/xrksudy/Desktop/00-LearnAgent/politics/site";
-
-function makeEl(id) {
-  return {
-    id, _html: "", hidden: false, textContent: "", src: "",
-    style: { setProperty() {}, overflow: "" },
-    classList: { toggle() {}, add() {}, remove() {} },
-    addEventListener() {}, onclick: null, dataset: {},
-    querySelectorAll: () => [],
-    set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
-    scrollIntoView() {},
-  };
-}
-const els = {};
-const app = makeEl("app");
-els["app"] = app;
-const document = {
-  getElementById: id => (els[id] = els[id] || makeEl(id)),
-  querySelectorAll: () => [makeEl("a1")],
-  addEventListener() {}, body: makeEl("body"),
-};
-const sandbox = {
-  window: {}, console, location: { hash: "#/home" },
-  document, localStorage: { getItem: () => null, setItem() {} },
-  addEventListener() {}, alert() {},
-};
-sandbox.window = sandbox; // window.* refs
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(dir, "js/data.js"), "utf8"), sandbox, { filename: "data.js" });
-try {
-  vm.runInContext(fs.readFileSync(path.join(dir, "js/app.js"), "utf8"), sandbox, { filename: "app.js" });
-} catch (e) {
-  console.log("FATAL load:", e.message); process.exit(1);
-}
-const checks = [
-  ["home", () => app._html.includes("总体复习进度") && app._html.includes("按要求") && els["homeUnits"]._html.includes("少年有梦")],
-  ["kno unit1", () => app._html.includes("单元思考与行动") && app._html.includes("已按要求剔除")],
-  ["kno L2", () => app._html.includes("知识点梳理") && app._html.includes("认识自己")],
-  ["kno L8", () => app._html.includes("第8课")],
-  ["kno L13", () => app._html.includes("第13课")],
-  ["flash must", () => app._html.includes("必背重点") && app._html.includes("fc-face")],
-  ["flash easy", () => app._html.includes("易错易混")],
-  ["flash quotes", () => app._html.includes("名言警句")],
-  ["quiz mc setup", () => app._html.includes("开始刷题")],
-  ["quiz subj", () => app._html.includes("主观题") && app._html.includes("Q1")],
-  ["quiz papers", () => app._html.includes("第三次月考卷")],
-  ["tips", () => app._html.includes("选择题解题方法") && app._html.includes("六个化")],
-  ["lib", () => app._html.includes("资料库") && app._html.includes("textbook.pdf")],
-];
+/* smoke test v3: data.js + app.js */
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const site = path.join(__dirname, "..", "site");
 let fail = 0;
-for (const [name, fn] of checks) {
-  sandbox.location.hash = "#" + ({"home":"home","kno unit1":"kno/1","kno L2":"kno/1/2","kno L8":"kno/3/8","kno L13":"kno/4/13","flash must":"flash","flash easy":"flash/easy","flash quotes":"flash/quotes","quiz mc setup":"quiz","quiz subj":"quiz/subj","quiz papers":"quiz/papers","tips":"tips","lib":"lib"})[name];
-  try {
-    vm.runInContext("router()", sandbox);
-    const ok = fn();
-    const len = app._html.length;
-    console.log(`${ok ? "PASS" : "FAIL"}  ${name}  (html ${len} chars)`);
-    if (!ok) { fail++; console.log(app._html.slice(0, 300)); }
-  } catch (e) { fail++; console.log(`FAIL  ${name}  exception: ${e.message}`); }
+const ok = (c, m) => { console.log((c ? "PASS" : "FAIL") + " " + m); if (!c) fail++; };
+
+const data = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(site, "js/data.js"), "utf8"), data);
+const D = data.window.DATA;
+const S = (o, p) => p.split(".").reduce((a, k) => (a ? a[k] : undefined), o);
+
+ok(D && D.units.length === 4, "4 units");
+ok(D.units[0].lessons.some(l => l.no === 1), "L1 kept as placeholder");
+const l2 = D.units[0].lessons.find(l => l.no === 2);
+ok(l2.sections.length > 0, "L2 has sections");
+ok(D.must52.length >= 40, "must52=" + D.must52.length);
+ok(D.must52.every(m => m.lesson !== 1), "no L1 in must52");
+ok(D.easy29.every(e => e.lesson !== 1), "no L1 in easy");
+ok(D.quotes.every(q => q.lesson !== 1), "no L1 in quotes");
+ok(D.mc.length === 100 && D.mc.every(m => m.options.length === 4), "mc 100 × 4opts");
+ok(D.mc.every(m => m.a), "mc answers");
+ok(D.subj.length === 42 && D.subj.every(s => s.a), "subj 42");
+
+ok(D.drills && Object.keys(D.drills).length === 12, "drills 12 lessons: " + Object.keys(D.drills || {}).length);
+const dTot = Object.values(D.drills || {}).reduce((a, d) => a + d.sections.reduce((x, s) => x + s.items.length, 0), 0);
+ok(dTot > 140, "drills items=" + dTot);
+ok(Object.values(D.drills).every(d => d.sections.every(s => s.items.every(i => i.type !== "text" && i.answer || i.type === "text"))), "drills all answered");
+ok(Array.isArray(D.exams) && D.exams.length === 12, "exams=12");
+ok(D.exams.every(e => e.sections.length > 0 && e.sections.some(s => s.items.length > 0)), "exams nonempty");
+const eTot = D.exams.reduce((a, e) => a + e.sections.reduce((x, s) => x + s.items.length, 0), 0);
+console.log("   exam items total:", eTot);
+ok(D.exams.find(e => e.id === "m1a").sections.every(s => s.items.every(i => i.answer || i.type === "text")), "m1a all answered");
+ok(D.early.length >= 20 && D.early.every(s => s.items.every(i => i.q && i.a)), "early Q&A");
+ok(D.outline.length >= 20, "outline=" + D.outline.length);
+ok(D.sticker.length >= 20, "sticker=" + D.sticker.length);
+ok(D.how.length === 2 && D.how.every(h => h.blocks.length > 3), "how docs");
+
+// app.js syntax
+try {
+  vm.compileFunction(fs.readFileSync(path.join(site, "js/app.js"), "utf8"));
+  ok(true, "app.js compiles");
+} catch (e) { ok(false, "app.js compiles: " + e.message); }
+
+// DOM-less route smoke: stub a minimal document
+function fakeDom() {
+  function El(tag) {
+    return {
+      tagName: tag, children: [], style: {}, dataset: {},
+      _html: "",
+      set innerHTML(v) { this._html = v; this.children = []; },
+      get innerHTML() { return this._html; },
+      get outerHTML() { return `<${tag}>${this._html}</${tag}>`; },
+      classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, contains(c) { return this._s.has(c); }, toggle(c) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } },
+      appendChild(c) { this.children.push(c); return c; },
+      querySelector() { return El("div"); },
+      querySelectorAll() { return []; },
+      closest() { return null; },
+      onclick: null, textContent: "",
+    };
+  }
+  const body = El("body");
+  const doc = {
+    body, documentElement: El("html"), head: El("head"),
+    createElement: (t) => El(t),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    title: "",
+  };
+  return doc;
 }
-// simulate a quiz run: start 10, answer first right/wrong, advance
-sandbox.location.hash = "#/quiz"; vm.runInContext("router()", sandbox);
-try {
-  vm.runInContext("startMc(10, true, 1, 0); pickMc(0); nextMc(); pickMc(1); nextMc();", sandbox);
-  const html = app._html;
-  const hasQ = html.includes("第 3 / 10 题") && html.includes("点击选项作答");
-  console.log(hasQ ? "PASS  quiz run" : "FAIL  quiz run: " + html.slice(0, 200));
-  if (!hasQ) fail++;
-  // finish the rest
-  vm.runInContext(`let guard=0; while(quizRun && quizRun.i < quizRun.qs.length && guard++ < 50){ quizRun.picked = 0; nextMc(); }`, sandbox);
-  console.log(app._html.includes("答对") ? "PASS  quiz end" : "FAIL  quiz end: " + app._html.slice(0, 200));
-  if (!app._html.includes("答对")) fail++;
-} catch (e) { fail++; console.log("FAIL  quiz run exception: " + e.message); }
-// flash card flow
-sandbox.location.hash = "#/flash"; vm.runInContext("router()", sandbox);
-try {
-  vm.runInContext("flipCard(); cardResult(true); flipCard(); cardResult(false); switchDeck('easy');", sandbox);
-  console.log(app._html.includes("易错易混") ? "PASS  flash flow" : "FAIL  flash flow");
-} catch (e) { fail++; console.log("FAIL  flash flow: " + e.message); }
-console.log(fail ? `\n${fail} FAILURES` : "\nALL PASS");
+function runApp(route) {
+  const doc = fakeDom();
+  const win = {
+    DATA: D,
+    addEventListener: (ev, fn) => { if (ev === "DOMContentLoaded") fn(); },
+    location: { hash: route, reload() { } },
+    document: doc,
+    localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = v; }, removeItem(k) { delete this._m[k]; } },
+    confirm: () => false, alert: () => {},
+  };
+  win.window = win;
+  try {
+    vm.runInNewContext(fs.readFileSync(path.join(site, "js/app.js"), "utf8"), win);
+    return { err: null, html: doc.body.innerHTML || "" };
+  } catch (e) { return { err: e, html: "" }; }
+}
+const routes = ["#/", "#/u/1", "#/u/2", "#/lesson/2", "#/lesson/8", "#/flash/must", "#/flash/flash",
+  "#/quiz/rand", "#/quiz/mm70", "#/quiz/mc", "#/quiz/subj", "#/exams", "#/exam/m1a", "#/exam/mid1",
+  "#/mem/early", "#/mem/outline", "#/mem/sticker", "#/tips/easy", "#/tips/how", "#/lib"];
+for (const r of routes) {
+  const { err } = runApp(r);
+  ok(!err, "route " + r + (err ? " → " + err.message.slice(0, 80) : ""));
+}
+
+// lesson drill render content check
+{
+  const { html } = runApp("#/lesson/2");
+  ok(html.includes("q") && html.includes("正确认识自我"), "lesson2 drill content");
+}
+// exam page renders items
+{
+  const { html } = runApp("#/exam/m1a");
+  ok(html.includes("opt") || html.includes("看答案"), "exam m1a renders questions");
+}
+
+console.log(fail ? `\n${fail} FAILED` : "\nALL PASS (" + (routes.length + 18) + " checks)");
 process.exit(fail ? 1 : 0);
