@@ -5,11 +5,15 @@
 本轮做 7 上（7a）期末；数据模型已多册化，后续 7下/8/9/中考只加数据文件。
 **剔除第一单元第一课**（保留占位 `removed:true`，不进任何练习/卡片/统计）。
 
-## 部署
-- repo: https://github.com/devfan2021/politics.git（main 源码 / gh-pages 产物）
-- 线上: https://devfan2021.github.io/politics/ （Action: .github/workflows/deploy-pages.yml，发布 site/）
-- `resources/` 不入库
-- 推送需绕过失效代理：`git -c 'http.https://github.com/.proxy=' push origin main`
+## 部署（纯静态，无后端 / 无发布时构建）
+- repo: https://github.com/devfan2021/politics.git（main 是唯一源码分支）
+- 线上: https://devfan2021.github.io/politics/
+- 发布链路：push 到 main（改动在 `site/**`）→ Actions `deploy-pages.yml` → upload-pages-artifact 打包 `site/` → deploy-pages 发布；也可在 Actions 页手动 Run workflow（有 `workflow_dispatch`）
+- **仓库 Settings → Pages → Source 必须选 “GitHub Actions”**（不是 Deploy from a branch）
+- 历史 `gh-pages` 分支为早期遗留，已不再使用，勿再按它判断线上版本
+- 本地预览：直接双击 `site/index.html` 即可（册数据用 `<script>` 注入、路由用 hash，不受 file:// CORS 限制）；或 `cd site && python3 -m http.server 8000`
+- 进度全部存浏览器 localStorage（`politics.v5`），换设备/清缓存即丢，无云同步
+- `resources/` 不入库；推送需绕过失效代理：`git -c 'http.https://github.com/.proxy=' push origin main`
 
 ## 设计文档
 - 设计：[docs/superpowers/specs/2026-12-26-politics-site-replan-design.md](../docs/superpowers/specs/2026-12-26-politics-site-replan-design.md)
