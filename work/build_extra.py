@@ -49,6 +49,57 @@ def _midterm_exam(no, name, unit_label):
     }
 
 
+def parse_sm23():
+    """简答题·期中专项23题：题目段 1-23 在前，答案段 1-23 在后（每段带【答案】）。
+
+    通用 parse_exam 会把答案段当题干（题干为空），这里按题号把两段合并。
+    """
+    raw = _read("七上道法【简答题】期中专项23题.txt")
+    text = PE.clean(raw)
+    # 每页重复的标题行，clean() 不认（不在 JUNK_PAT/SHORT_HDR 里），先剔掉
+    text = "\n".join(l for l in text.split("\n") if not l.startswith("七上道法【简答题】期中专项"))
+    m = re.search(r"(?m)^(\d{1,2})[．.]\s*【答案】", text)
+    if not m:
+        return None
+    q_part, a_part = text[:m.start()], text[m.start():]
+
+    def chunks(s):
+        parts = re.split(r"(?m)^(\d{1,2})[．.]\s*", s)
+        out = {}
+        for i in range(1, len(parts) - 1, 2):
+            try:
+                no = int(parts[i])
+            except ValueError:
+                continue
+            out.setdefault(no, parts[i + 1].strip())
+        return out
+
+    qs, ans = chunks(q_part), chunks(a_part)
+    items = []
+    for no in sorted(qs):
+        a_raw = ans.get(no, "")
+        a, ana = "", ""
+        am = re.search(r"【答案】", a_raw)
+        if am:
+            tail = a_raw[am.end():]
+            xm = re.search(r"【(?:解析|详解)】", tail)
+            if xm:
+                a, ana = tail[:xm.start()].strip(), tail[xm.end():].strip()
+            else:
+                a = tail.strip()
+        items.append({
+            "type": "free", "n": no,
+            "text": re.sub(r"\s+", " ", qs[no]).strip(),
+            "options": None,
+            "answer": re.sub(r"\s+", " ", a).strip(),
+            "analysis": re.sub(r"\s+", " ", ana).strip(),
+        })
+    return {
+        "id": "sm23", "title": "简答题 · 期中专项 23 题", "unit": "期中（第1-7课）",
+        "note": "含参考答案", "sections": [{"title": "一、简答题（23 题）", "items": items}],
+    }
+
+
 def parse_exams():
     exams = []
 
@@ -72,8 +123,9 @@ def parse_exams():
         "七上道法【珍爱我们的生命】专题练习.txt")
     add("top4", "专题练习 · 追求美好人生", "第四单元", "基础题+提升题（含解析）",
         "七上道法【追求美好人生】专题练习.txt")
-    add("sm23", "简答题 · 期中专项 23 题", "期中（第1-7课）", "含参考答案",
-        "七上道法【简答题】期中专项23题.txt", text_secs=("一、", "二、"))
+    sm23 = parse_sm23()
+    if sm23:
+        exams.append(sm23)
     add("ss36", "主观题 · 期中专练 36 题", "期中（第1-7课）", "按课分组 · 含解析",
         "七上道法【主观题】专练36题.txt")
     add("mm70", "选择题 · 期中专练 70 题", "期中（第1-7课）", "按课分组 · 含解析",
