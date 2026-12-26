@@ -1,4 +1,4 @@
-/* smoke test v3: data.js + app.js */
+/* smoke test v5: core.js + books + views + app 启动链（vm + stub DOM） */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -6,112 +6,207 @@ const site = path.join(__dirname, "..", "site");
 let fail = 0;
 const ok = (c, m) => { console.log((c ? "PASS" : "FAIL") + " " + m); if (!c) fail++; };
 
-const data = { window: {} };
-vm.runInNewContext(fs.readFileSync(path.join(site, "js/data.js"), "utf8"), data);
-const D = data.window.DATA;
-const S = (o, p) => p.split(".").reduce((a, k) => (a ? a[k] : undefined), o);
-
-ok(D && D.units.length === 4, "4 units");
-ok(D.units[0].lessons.some(l => l.no === 1), "L1 kept as placeholder");
-const l2 = D.units[0].lessons.find(l => l.no === 2);
-ok(l2.sections.length > 0, "L2 has sections");
-ok(D.must52.length >= 40, "must52=" + D.must52.length);
-ok(D.must52.every(m => m.lesson !== 1), "no L1 in must52");
-ok(D.units[0].lessons.find(l => l.no === 2).sections.every(s => s.q && s.a), "kno Q&A shape");
-ok(D.easy29.every(e => e.lesson !== 1), "no L1 in easy");
-ok(D.quotes.every(q => q.lesson !== 1), "no L1 in quotes");
-ok(D.mc.length === 100 && D.mc.every(m => m.options.length === 4), "mc 100 × 4opts");
-ok(D.mc.every(m => m.answer), "mc answers");
-ok(D.subj.length === 42 && D.subj.every(s => s.a), "subj 42");
-
-ok(D.drills && Object.keys(D.drills).length === 12, "drills 12 lessons: " + Object.keys(D.drills || {}).length);
-const dTot = Object.values(D.drills || {}).reduce((a, d) => a + d.sections.reduce((x, s) => x + s.items.length, 0), 0);
-ok(dTot > 140, "drills items=" + dTot);
-ok(Object.values(D.drills).every(d => d.sections.every(s => s.items.every(i => i.type !== "text" && i.answer || i.type === "text"))), "drills all answered");
-ok(Array.isArray(D.exams) && D.exams.length === 12, "exams=12");
-ok(D.exams.every(e => e.sections.length > 0 && e.sections.some(s => s.items.length > 0)), "exams nonempty");
-const eTot = D.exams.reduce((a, e) => a + e.sections.reduce((x, s) => x + s.items.length, 0), 0);
-console.log("   exam items total:", eTot);
-ok(D.exams.find(e => e.id === "m1a").sections.every(s => s.items.every(i => i.answer || i.type === "text")), "m1a all answered");
-ok(D.early.length >= 20 && D.early.every(s => s.items.every(i => i.q)), "early Q&A");
-ok(D.outline.length >= 20, "outline=" + D.outline.length);
-ok(D.sticker.length >= 20, "sticker=" + D.sticker.length);
-ok(D.how.length === 2 && D.how.every(h => h.blocks.length >= 1), "how docs");
-
-// app.js syntax
-try {
-  vm.compileFunction(fs.readFileSync(path.join(site, "js/app.js"), "utf8"));
-  ok(true, "app.js compiles");
-} catch (e) { ok(false, "app.js compiles: " + e.message); }
-
-// DOM-less route smoke: stub a minimal document
+/* ---------- stub DOM ---------- */
+function El(tag) {
+  const el = {
+    tagName: tag, children: [], style: {}, dataset: {},
+    _html: "",
+    set innerHTML(v) { this._html = v; this.children = []; },
+    get innerHTML() { return this._html; },
+    get outerHTML() { return `<${tag}>${this._html}</${tag}>`; },
+    get firstChild() { return El("div"); },
+    classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, contains(c) { return this._s.has(c); }, toggle(c) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } },
+    appendChild(c) { this.children.push(c); return c; },
+    addEventListener() { },
+    querySelector() { return El("div"); },
+    querySelectorAll() { return []; },
+    closest() { return null; },
+    onclick: null, textContent: "", value: "", disabled: false,
+  };
+  return el;
+}
 function fakeDom() {
-  function El(tag) {
-    return {
-      tagName: tag, children: [], style: {}, dataset: {},
-      _html: "",
-      set innerHTML(v) { this._html = v; this.children = []; },
-      get innerHTML() { return this._html; },
-      get outerHTML() { return `<${tag}>${this._html}</${tag}>`; },
-      classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, contains(c) { return this._s.has(c); }, toggle(c) { this._s.has(c) ? this._s.delete(c) : this._s.add(c); } },
-      appendChild(c) { this.children.push(c); return c; },
-      addEventListener() { },
-      querySelector() { return El("div"); },
-      querySelectorAll() { return []; },
-      closest() { return null; },
-      onclick: null, textContent: "",
-    };
-  }
   const body = El("body");
-  const doc = {
+  return {
     body, documentElement: El("html"), head: El("head"),
     createElement: (t) => El(t),
     querySelector: () => null,
     querySelectorAll: () => [],
-    addEventListener: () => {},
+    addEventListener: () => { },
     title: "",
   };
-  return doc;
 }
-function runApp(route) {
+
+const FILES = [
+  "js/core.js", "js/books/index.js", "js/books/7a.js",
+  "js/views/book.js", "js/views/drill.js", "js/views/exam.js", "js/views/home.js",
+];
+
+function makeWin(seed) {
   const doc = fakeDom();
   const win = {
-    DATA: D,
-    addEventListener: (ev, fn) => { if (ev === "DOMContentLoaded") fn(); },
-    location: { hash: route, reload() { } },
+    addEventListener: () => { },
+    location: { hash: "#/", replace(h) { this.hash = h; } },
     document: doc,
-    localStorage: { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = v; }, removeItem(k) { delete this._m[k]; } },
-    confirm: () => false, alert: () => {},
+    localStorage: {
+      _m: Object.assign({}, seed || {}),
+      getItem(k) { return this._m[k] != null ? this._m[k] : null; },
+      setItem(k, v) { this._m[k] = v; },
+      removeItem(k) { delete this._m[k]; },
+    },
+    setInterval: () => 0, clearInterval: () => { }, setTimeout: () => 0,
+    confirm: () => false, alert: () => { }, prompt: () => null,
   };
   win.window = win;
-  try {
-    vm.runInNewContext(fs.readFileSync(path.join(site, "js/app.js"), "utf8"), win);
-    return { err: null, html: doc.body.innerHTML || "" };
-  } catch (e) { return { err: e, html: "" }; }
+  return win;
 }
-const routes = ["#/", "#/u/1", "#/u/2", "#/lesson/2", "#/lesson/8", "#/find", "#/find/家",
-  "#/flash/must", "#/flash/easy", "#/flash/quotes", "#/flash/flash", "#/mem/early",
-  "#/quiz/rand", "#/quiz/mm70", "#/quiz/mc", "#/quiz/subj", "#/exams", "#/exam/m1a", "#/exam/mid1",
-  "#/tips/how", "#/tips/easy", "#/tips/quotes", "#/lib"];
+
+function loadStack(win) {
+  const ctx = vm.createContext(win);
+  for (const f of FILES) {
+    vm.runInContext(fs.readFileSync(path.join(site, f), "utf8"), ctx, { filename: f });
+  }
+  return ctx;
+}
+
+function runApp(route, seed) {
+  const win = makeWin(seed);
+  win.location.hash = route;
+  const ctx = loadStack(win);
+  win.POL.boot(win.BOOKS_INDEX[0], win.BOOK_DATA_7A);
+  return { win, html: win.POL.lastHtml || "" };
+}
+
+/* ---------- 1. 数据 ---------- */
+{
+  const win = makeWin();
+  win.location.hash = "#/";
+  const ctx = loadStack(win);
+  const B = win.BOOK_DATA_7A;
+  const M = win.BOOKS_INDEX[0];
+  ok(M.id === "7a" && M.grade === 7 && M.term === 1 && M.mode === "open", "册索引字段完整");
+  ok(B.units.length === 4, "4 units");
+  ok(B.units[0].lessons[0].removed === true && B.units[0].lessons[0].id === "7a-1", "L1 保留为占位");
+  ok(B.units.every((u) => u.lessons.every((l) => l.id)), "每课都有全局唯一 id");
+  const ids = B.questions.map((q) => q.id);
+  ok(ids.length === new Set(ids).size, "题目 id 唯一（" + ids.length + "）");
+  ok(B.questions.every((q) => q.type && q.ability && Array.isArray(q.lit)), "每题都有 type/ability/lit");
+  const refs = [];
+  Object.values(B.drills).forEach((d) => d.sections.forEach((s) => s.items.forEach((i) => { if (typeof i === "string") refs.push(i); })));
+  B.sets.forEach((s) => s.sections.forEach((x) => x.items.forEach((i) => { if (typeof i === "string") refs.push(i); })));
+  Object.values(B.pool).forEach((a) => refs.push(...a));
+  const qset = new Set(ids);
+  ok(refs.every((r) => qset.has(r)), "drills/sets/pool 引用无悬空（" + refs.length + "）");
+  const dTot = Object.values(B.drills).reduce((a, d) => a + d.sections.reduce((x, s) => x + s.items.filter((i) => typeof i === "string").length, 0), 0);
+  ok(Object.keys(B.drills).length === 12 && dTot === 176, "一课一练 12 课 " + dTot + " 题");
+  const eTot = B.sets.reduce((a, s) => a + s.sections.reduce((x, y) => x + y.items.filter((i) => typeof i === "string").length, 0), 0);
+  ok(B.sets.length === 12 && eTot === 394, "套卷 12 套 " + eTot + " 题");
+  ok(B.pool.mc.length === 100 && B.pool.subj.length === 42, "题库 100 选择 + 42 主观");
+  ok(B.must.every((m) => m.lesson !== "7a-1") && B.traps.every((t) => t.lesson !== "7a-1"), "必背/易错不含第 1 课");
+  ok(B.recite.early.length === 52 && B.recite.outline.length === 26 && B.recite.sticker.length === 26, "背诵三组齐全");
+  ok(B.tpl.length === 2, "答题方法 2 篇");
+}
+
+/* ---------- 2. 路由渲染 ---------- */
+const routes = ["#/", "#/drill/locate", "#/drill/page", "#/drill/tpl",
+  "#/book", "#/book/u/1", "#/book/u/3", "#/book/lesson/7a-2", "#/book/lesson/7a-13", "#/book/lib",
+  "#/exam", "#/exam/set/m1a", "#/exam/set/mm70", "#/exam/pool/mc", "#/exam/pool/subj", "#/exam/pool/drill",
+  "#/exam/wrong", "#/exam/tpl/how", "#/exam/tpl/traps", "#/exam/tpl/quotes"];
 for (const r of routes) {
-  const { err } = runApp(r);
-  ok(!err, "route " + r + (err ? " → " + err.message.slice(0, 80) : ""));
+  try {
+    const { html } = runApp(r);
+    ok(html.length > 40, "route " + r + " renders (" + html.length + " chars)");
+  } catch (e) { ok(false, "route " + r + " → " + e.message.slice(0, 90)); }
 }
 
-// lesson drill render content check
+/* ---------- 3. 旧 hash 重定向 ---------- */
 {
-  const { html } = runApp("#/lesson/2");
-  ok(html.includes("q") && html.includes("P"), "lesson2 renders");
-}
-{
-  const { html } = runApp("#/find/家");
-  ok(html.includes("findbox") || html.includes("fres"), "locator renders");
-}
-// exam page renders items
-{
-  const { html } = runApp("#/exam/m1a");
-  ok(html.includes("stickybar") || html.includes("交卷"), "exam m1a renders chrome");
+  const win = makeWin();
+  win.location.hash = "#/";
+  loadStack(win);
+  const P = win.POL;
+  P.book = win.BOOK_DATA_7A;
+  const cases = [["u/2", "book/u/2"], ["lesson/8", "book/lesson/7a-8"], ["find", "drill/locate"],
+    ["find/家", "drill/locate/家"], ["flash/must", "drill/tpl"], ["mem/early", "drill/tpl"],
+    ["quiz/rand", "exam/pool/drill"], ["quiz/mc", "exam/pool/mc"], ["quiz/subj", "exam/pool/subj"],
+    ["quiz/mm70", "exam/set/mm70"], ["exams", "exam"], ["exam/m1a", "exam/set/m1a"],
+    ["tips/how", "exam/tpl/how"], ["tips/easy", "exam/tpl/traps"], ["tips/quotes", "exam/tpl/quotes"], ["lib", "book/lib"]];
+  let bad = 0;
+  for (const [h, want] of cases) if (P.redirect(h) !== want) { bad++; console.log("   redirect " + h + " → " + P.redirect(h) + " (want " + want + ")"); }
+  ok(bad === 0, "旧 hash 重定向 " + (cases.length - bad) + "/" + cases.length);
+  ok(P.redirect("exam/set/m1a") === null && P.redirect("exam/pool/mc") === null, "新路由不被误重定向");
 }
 
-console.log(fail ? `\n${fail} FAILED` : "\nALL PASS (" + (routes.length + 18) + " checks)");
+/* ---------- 4. 错题闭环 ---------- */
+{
+  const win = makeWin();
+  win.location.hash = "#/";
+  loadStack(win);
+  const P = win.POL;
+  P.markWrong("7a.mc.1");
+  P.markWrong("7a.mc.1");
+  ok(P.state.wrong["7a.mc.1"].n === 2 && P.isWrong("7a.mc.1"), "答错入池并累计次数");
+  P.markRight("7a.mc.1");
+  ok(P.isWrong("7a.mc.1"), "连对 1 次仍待回收");
+  P.markRight("7a.mc.1");
+  ok(!P.isWrong("7a.mc.1"), "连对 2 次自动消错");
+  ok(P.wrongIds().length === 0, "待回收列表清空");
+  P.markWrong("7a.mc.1");
+  ok(P.isWrong("7a.mc.1"), "消错后再错重新进入待回收");
+}
+
+/* ---------- 5. 掌握度 ---------- */
+{
+  const win = makeWin();
+  win.location.hash = "#/";
+  loadStack(win);
+  const P = win.POL;
+  ok(P.mastery("7a-2") === 0, "未练过的课掌握度为 0");
+  P.recordDrill("locate", "7a-2", true, 2000);
+  P.recordDrill("locate", "7a-2", true, 1800);
+  P.recordDrill("page", "7a-2", true, 9000);
+  P.recordDrill("tpl", "7a-2", true, 0);
+  ok(Math.round(P.lessonRate("7a-2") * 100) === 100, "三反射全对 → rate=100%");
+  ok(P.mastery("7a-2") === 3, "mastery=3");
+  P.recordDrill("locate", "7a-3", false, 5000);
+  ok(P.mastery("7a-3") === 1 && P.lessonRate("7a-3") === 0, "全错 → mastery=1, rate=0");
+}
+
+/* ---------- 6. 模考记录持久化 ---------- */
+{
+  const win = makeWin();
+  win.location.hash = "#/";
+  loadStack(win);
+  const P = win.POL;
+  P.state.mock.m1a = { score: 18, total: 23, at: Date.now(), wrongIds: ["7a.set.m1a.1"] };
+  P.save();
+  ok(P.state.mock.m1a.score === 18 && P.state.mock.m1a.total === 23, "mock 写入并保存");
+  const seed = {};
+  seed["politics.v5"] = win.localStorage._m["politics.v5"];
+  const again = runApp("#/exam", seed);
+  ok(again.html.includes("18/23"), "套卷列表显示上次得分率");
+}
+
+/* ---------- 7. 旧进度迁移 ---------- */
+{
+  const seed = { "df7a.done": JSON.stringify({ flash: { must: ["a", "b"], easy: ["c"] }, quiz: { rand: 3 }, mock: { m1a: { at: 1 }, top1: { at: 2 } } }) };
+  const win = makeWin(seed);
+  win.location.hash = "#/";
+  loadStack(win);
+  const P = win.POL;
+  ok(P.state.migrated === true && P.state.legacy.flash === 3 && P.state.legacy.quiz === 3 && P.state.legacy.mock === 2,
+    "df7a.done → politics.v5 计数不丢");
+  ok(win.localStorage._m["df7a.done"] != null, "旧 key 保留未删");
+}
+
+/* ---------- 8. 数据校验脚本 ---------- */
+{
+  const { execFileSync } = require("child_process");
+  let out = "";
+  try { out = execFileSync("python3", [path.join(__dirname, "check_data.py")], { cwd: path.join(__dirname, "..") }).toString(); }
+  catch (e) { out = String(e.stdout || ""); }
+  ok(/ALL PASS/.test(out), "check_data.py 全部通过");
+}
+
+console.log(fail ? `\n${fail} FAILED` : "\nALL PASS");
 process.exit(fail ? 1 : 0);

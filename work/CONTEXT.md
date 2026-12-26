@@ -1,68 +1,69 @@
 # 项目上下文（压缩版 · 供后续会话直接读）
 
 ## 目标
-道法（道德与法治）期末复习站，核心「人教七上电子教材」，**开卷考**定位：
-训练「看到题干 → 定位到第几课/哪一页 → 翻原文 → 结合材料套模板」。
-**剔除第一单元第一课**（保留占位、不进任何练习/卡片/统计）。
+道法（道德与法治）复习站，**开卷考**定位，训练「看到题干 → 定位到第几课/哪一页 → 翻原文 → 套模板」。
+本轮做 7 上（7a）期末；数据模型已多册化，后续 7下/8/9/中考只加数据文件。
+**剔除第一单元第一课**（保留占位 `removed:true`，不进任何练习/卡片/统计）。
 
 ## 部署
 - repo: https://github.com/devfan2021/politics.git（main 源码 / gh-pages 产物）
 - 线上: https://devfan2021.github.io/politics/ （Action: .github/workflows/deploy-pages.yml，发布 site/）
-- `resources/` 不入库；用户需在 Settings→Pages 选 gh-pages 分支。
+- `resources/` 不入库
+- 推送需绕过失效代理：`git -c 'http.https://github.com/.proxy=' push origin main`
+
+## 设计文档
+- 设计：[docs/superpowers/specs/2026-12-26-politics-site-replan-design.md](../docs/superpowers/specs/2026-12-26-politics-site-replan-design.md)
+- 实施计划：[docs/superpowers/plans/2026-12-26-politics-site-replan-plan.md](../docs/superpowers/plans/2026-12-26-politics-site-replan-plan.md)
 
 ## 目录
 - `resources/7上/` 原始 PDF（51 份，gitignore）
-- `work/txt/` 47 份提取文本（PDF 基名.txt）
+- `work/txt/` 47 份提取文本
 - `work/parse_exam.py` 通用考试/练习解析器
-- `work/build_data.py` 主数据构建 → `site/js/data.js`
 - `work/build_extra.py` 练习/模拟卷/问答包/方法文档解析
-- `work/smoke.js` 冒烟测试（`node work/smoke.js`，41 项全过）
-- `site/`：index.html（极简壳）、css/style.css、js/app.js（v4，单文件 SPA）、assets/pdfs/（仅 6 份 PDF，25MB）
+- `work/build_data.py` 主构建 → `site/js/books/index.js` + `site/js/books/7a.js`
+- `work/check_data.py` 数据校验（只读，退出码 0 才算过）
+- `work/smoke.js` 冒烟测试（`node work/smoke.js`，50 项）
+- `site/`：index.html、css/style.css、js/{core.js, app.js, books/, views/}、assets/pdfs/（6 份 PDF）
 
-## 数据（window.DATA，~1.1MB JSON）
+## 前端（v5）
+- `js/core.js`：`window.POL` 命名空间 —— store / state / 路由 / 旧 hash 重定向 / `itemEl` / `page` / `IDX` / 错题与掌握度
+- `js/views/*.js`：book / drill / exam / home，各自挂 `POL.views.*`（加载顺序见 index.html）
+- `js/app.js`：启动器，读 `BOOKS_INDEX` → 注入册数据 `<script>` → `POL.boot()`
+- 路由：`#/`（复习台）`#/drill/{locate|page|tpl}` `#/book` `#/book/u/N` `#/book/lesson/7a-2` `#/book/lib`
+  `#/exam` `#/exam/set/ID` `#/exam/pool/{mc|subj|drill}` `#/exam/wrong` `#/exam/tpl/{how|traps|quotes}`
+- 旧 hash（`#/u/N` `#/lesson/N` `#/find` `#/flash/*` `#/mem/*` `#/quiz/*` `#/exams` `#/exam/ID` `#/tips/*` `#/lib`）全部重定向
+- 本地状态 key `politics.v5`：`{wrong, mock, plan, drill:{locate,page,tpl}.byLesson, migrated}`
+- 旧 `df7a.done` 只读迁移为 `legacy` 计数，旧 key 不删
+- 错题：答错入池，连对 2 次（`streak>=2`）自动消错
+- 掌握度：`0.5*情境定位 + 0.3*页码定位 + 0.2*要点自评`，0 未接触 / 1 见过 / 2 能定位 / 3 能答
+- 卡片渲染注意：`innerHTML` 拼出的题目不带事件，需在 `innerHTML` 之后重新绑定（`POL.render` 用 `appendChild` 而非 `outerHTML`）
+
+## 数据（`window.BOOK_DATA_7A`）
 | 字段 | 内容 |
 |---|---|
-| units | 4 单元 × 课；lesson 含 {no,title,sections,pages,map}；L1 为占位 removed:true；sections = [{section,q,a,key}]，q 里带「（P10、P11）」页码 |
-| must52 / easy29 / quotes | 49 / 28 / 24 条（已剔 L1） |
-| mc / subj | 期末100题（含 options/answer/analysis）+ 期末42主观（answer），带 lesson/unit |
-| drills | 12 课分层练习 → {no:{title,sections:[{title,items:[{type,n,text,options,answer,analysis}]}]}} 共 176 题 |
-| exams | 12 套：m1a m1b m3 mid1 mid2 top1-4 sm23 ss36 mm70，共 398 题，同样 section/items 结构 |
-| early / outline / sticker | 早背晚默 52 组、背诵提纲 26 组、课课贴 26 组，items=[{n,q,a}] |
-| how | 2 篇答题方法/模板文档 blocks=[{t:h2/h3/p,x}] |
+| book | `"7a"` |
+| units | 4 单元 × 课；lesson `{id:"7a-2", no, title, sections, pages, map, removed}`；L1 `removed:true` |
+| questions | 统一题目池 **712** 题，id 规则 `7a.{mc|subj|drill|set}.…`，带 `type/ability/lit/diff/loc/src` |
+| drills | `{ "7a-2": {title, sections:[{title, items:[qid 或 {text}]}]} }`，12 课 176 题 |
+| sets | 12 套，sections items 同 drills 形态，共 394 题（另有 4 条资料内联） |
+| pool | `{mc: 100 ids, subj: 42 ids}` |
+| must / traps / quotes | 49 / 28 / 24 条（已剔 L1） |
+| recite | `{early: 52 组, outline: 26, sticker: 26}` |
+| tpl | 2 篇答题方法/模板 |
 
-## 解析器要点（parse_exam.py）
-- clean(): 去 JUNK（页码/水印/版本；`SHORT_HDR` 出现≥3 次才当页眉去重）
-- answer_part(): 找「（解析版）」或重印头，只取带答案流
-- split_sections(header_pat) / split_questions(QNUM `^(\d{1,2})[．.]`)
-- parse_qblock(): mc 靠 A．B．C．D． 有序检测；答案取【答案】/【解析|详解】
-- parse_exam(): 同 section 同号题合并且优先取带答案副本；**全局去重 key=(no, 去掉前导（…）标签的题干前14字)**；无答案无选项且 <90 字的编号块当代答流碎片并回上一题解析
-- parse_qa_file(header_pat) → Q&A 分节；split_qa 按「？\n」切问答
-- 一课一练 25 卷：学生版+解析版 → 统一按"内联解析"流解析已修复（全部 13/15 题有答案）
-
-## 前端（app.js v4）
-- hash 路由：`#/` `#/u/N` `#/lesson/N` `#/find/[q]` `#/flash/[must|easy|quotes|flash]` `#/mem/[early|outline|sticker]` `#/quiz/[rand|mm70|mc|subj]` `#/exams` `#/exam/ID` `#/tips/[how|easy|quotes]` `#/lib`
-- 导航：教材知识 / 定位器 / 刷题 / 模拟考 / 技巧 / 模糊记忆 / 背诵 / 资源库
-- IDX 运行时索引（约 800+ 条）→ 定位器词条全文检索，命中显示 单元·课·P页 + 高亮 + 跳转按钮
-- 教材原文直跳：`assets/pdfs/textbook.pdf#page=${p}`（**PDF 页 = 印刷页，零偏移**，已验证）
-- TPL 浮条：开卷答题三步法（审题眼→定位器→模板）
-- 进度 localStorage key `df7a.done` {flash:{},quiz:{},mock:{}}
-- 卡片渲染注意：`innerHTML` 拼出的题目不会带事件，需二次绑定（vExam/vLesson drill 已有处理）
-
-## 保留的 6 份 PDF
-textbook.pdf、map-1~4.pdf（思维导图，无文本层）、answers-7a.pdf（无文本层）
-其余 36 份已全转原生 HTML。
-
-## 放弃/未做
-- 纯图片 PDF OCR（tesseract 缺 chi_sim 中文包）
-- Chrome headless 不可用（mach-port crash），验证靠 `node work/smoke.js`（vm + stub DOM）
+命题属性：`type` mc/short/analysis/debate/practice；`ability` info/apply/explain/argue/unknown；`lit` 字符串数组（五素养）。
+`unknown` 23 题（3.2%），全部来自 sm23 卷无题干。
 
 ## 常用命令
 ```
-python3 work/build_data.py      # 重建 site/js/data.js（在仓库根跑）
-node work/smoke.js              # 冒烟测试
-git add -A && git commit -m "..." && git push   # 触发 Pages
+python3 work/build_data.py      # 重建 site/js/books/{index,7a}.js（仓库根跑）
+python3 work/check_data.py      # 数据校验（结构 / 引用 / 分布 / 体积）
+node work/smoke.js              # 冒烟测试（50 项）
+git add -A && git commit -m "..." && git -c 'http.https://github.com/.proxy=' push origin main
 ```
 
-## 已知小瑕疵
-- 少量重印卷题解析缺失（约 4%：mid2/top1-4 个别题无 answer），UI 不显示「看答案」按钮
+## 已知问题
+- `sm23`（简答题·期中专项 23 题）23 道题**题干为空**，源文件解析时丢失，旧版同样如此；`check_data.py` 标 WARN。修 `parse_exam.py` 可一并解决 `unknown` 标注。
+- 少量重印卷题解析缺失（约 4%：mid2/top1-4 个别题无 answer）
+- 本机 Chrome headless 不可用（mach-port crash）；沙箱内起静态服务用 curl 也连不通，验证主要靠 `node work/smoke.js`
 - `work/chk.py`、`work/spot.py` 为调试脚本，可忽略/删除
