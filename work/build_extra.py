@@ -166,6 +166,9 @@ def parse_how():
             s = line.strip()
             if not s:
                 continue
+            # 每页重复的文档标题行（如“初中道法：解题思路和答题模板”）不是正文
+            if s.endswith(title) and len(s) <= len(title) + 8:
+                continue
             if re.match(r"^[一二三四五六七八九十]+、", s):
                 if cur:
                     blocks.append({"t": "p", "x": " ".join(cur)})

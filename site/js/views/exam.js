@@ -163,6 +163,61 @@
 
   /* ---------- 模板 ---------- */
   const TPL_TABS = [["how", "答题方法"], ["traps", "易错易混"], ["quotes", "名言警句"]];
+
+  /* 长文档结构化：分节可折叠 + 条目化（PDF 抽取出来是一整段几千字） */
+  const DOC_MARK = /(?=“[^”]{1,12}”型(?:题目|简答题|题))|(?=【[^】]{2,10}】)|(?=\d{1,2}[.、]\s?[^\d])|(?=（\d+）)|(?=[①②③④⑤⑥⑦⑧⑨⑩])/g;
+
+  function splitLong(x) {
+    return x.split(DOC_MARK).map((s) => s.trim()).filter(Boolean);
+  }
+
+  function liHtml(s) {
+    const m = /^(【[^】]{1,12}】)([\s\S]*)$/.exec(s);
+    return m ? `<li><b class="doc-tag">${esc(m[1])}</b>${esc(m[2])}</li>` : `<li>${esc(s)}</li>`;
+  }
+
+  function paraHtml(x) {
+    const segs = splitLong(x);
+    if (segs.length < 2) return `<p class="doc-p">${esc(x)}</p>`;
+    return `<ul class="bul">${segs.map(liHtml).join("")}</ul>`;
+  }
+
+  /* 单段长文 → 按 "01/02/03/04" 切成 h2 + 正文 */
+  function normalizeDoc(doc) {
+    const bs = doc.blocks || [];
+    if (bs.length === 1 && bs[0].t === "p" && bs[0].x.length > 600) {
+      const secs = bs[0].x.split(/(?=(?:^|\s)\d{2}\s+[^\d])/).map((s) => s.trim()).filter(Boolean);
+      const out = [];
+      secs.forEach((s) => {
+        const m = /^(\d{2})\s+([^\s\d“【：]{2,20})\s*([\s\S]*)$/.exec(s);
+        if (m) {
+          out.push({ t: "h2", x: `${m[1]} ${m[2].trim()}` });
+          if (m[3].trim()) out.push({ t: "p", x: m[3].trim() });
+        } else out.push({ t: "p", x: s });
+      });
+      return out;
+    }
+    return bs;
+  }
+
+  function renderDoc(doc) {
+    const bs = normalizeDoc(doc);
+    let html = `<div class="ksec doc"><h3>${esc(doc.title)}</h3>`;
+    let opened = false, first = true;
+    bs.forEach((b) => {
+      if (b.t === "h2") {
+        if (opened) html += "</details>";
+        html += `<details class="doc-sec"${first ? " open" : ""}><summary>${esc(b.x)}</summary>`;
+        opened = true; first = false;
+      } else if (b.t === "h3") {
+        html += `<h4 class="doc-h">${esc(b.x)}</h4>`;
+      } else {
+        html += paraHtml(b.x);
+      }
+    });
+    if (opened) html += "</details>";
+    return html + "</div>";
+  }
   P.views.examTpl = function (tab) {
     tab = TPL_TABS.some((t) => t[0] === tab) ? tab : "how";
     const B = P.book;
@@ -172,8 +227,7 @@
     P.$$(".tabs .tab", root).forEach((b) => (b.onclick = () => { location.hash = "#/exam/tpl/" + b.dataset.t; }));
     const box = P.$("#tbody", root);
     if (tab === "how") {
-      box.innerHTML = (B.tpl || []).map((d) => `<div class="ksec"><h3>${esc(d.title)}</h3>
-        ${d.blocks.map((b) => b.t === "h2" ? `<h4>${esc(b.x)}</h4>` : b.t === "h3" ? `<h5>${esc(b.x)}</h5>` : `<p>${esc(b.x)}</p>`).join("")}</div>`).join("");
+      box.innerHTML = (B.tpl || []).map(renderDoc).join("");
     } else if (tab === "traps") {
       box.innerHTML = `<div class="fcards">${(B.traps || []).map((e) => `<div class="fcard ${e.verdict === "×" ? "bad" : "good"}">
         <div class="fcard-t">${e.verdict === "×" ? "❌" : "✅"} ${esc(e.stmt)}</div>
