@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Build site/js/data.js from extracted txt sources."""
-import json, re, sys
+"""Build site/js/books/*.js (multi-book, unified question pool) from extracted txt sources."""
+import json, os, re, sys
 
 T = "work/txt/"
 def load(name):
@@ -367,6 +367,103 @@ LESSONS = {
 
 LESSON_UNIT = {2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 3, 9: 3, 10: 3, 11: 4, 12: 4, 13: 4}
 
+# ================================================================ 多册 / 统一题目池
+BOOK_ID = "7a"
+
+LIT_BY_UNIT = {
+    1: ["健全人格"],
+    2: ["道德修养"],
+    3: ["健全人格", "法治观念"],
+    4: ["责任意识", "政治认同"],
+}
+DEBATE_KW = ("评析", "辨析", "谈谈你的看法", "你怎么看", "是否赞同", "是否同意", "说说你的理由")
+PRACTICE_KW = ("设计一个", "活动方案", "倡议书", "写一份", "拟定", "策划", "实践活动")
+
+
+def lid(no):
+    """课号 → 全局唯一课 id（7a-2）。"""
+    return f"{BOOK_ID}-{no}" if no else ""
+
+
+def loc_of(no):
+    if not no or no not in LESSONS:
+        return ""
+    return f"P{LESSONS[no]['pages'][0]} · 第{no}课 {LESSONS[no]['title']}"
+
+
+def unit_from_label(label):
+    m = re.match(r"^第([一二三四])单元", label or "")
+    return CN[m.group(1)] if m else 0
+
+
+def classify(text, has_options, kind, unit):
+    """命题属性：type / ability / lit（设计文档 7.4）。"""
+    lit = list(LIT_BY_UNIT.get(unit, []))
+    if has_options:
+        return "mc", ("info" if kind in ("mc", "mm70") else "apply"), lit
+    if any(k in text for k in DEBATE_KW):
+        return "debate", "argue", lit
+    if any(k in text for k in PRACTICE_KW):
+        return "practice", "argue", lit
+    if text:
+        return "analysis", "explain", lit
+    return "short", "unknown", lit
+
+
+def diff_of(qtype, text):
+    if qtype == "mc":
+        return 1
+    if qtype in ("debate", "practice") or len(text) >= 150:
+        return 3
+    return 2
+
+
+def make_question(qid_, kind, lesson_no, unit, item, src, text_key="text", ans_key="answer"):
+    text = item.get(text_key) or ""
+    opts = item.get("options") or []
+    qtype, ab, lit = classify(text, bool(opts), kind, unit)
+    return {
+        "id": qid_, "book": BOOK_ID, "lesson": lid(lesson_no), "unit": unit,
+        "type": qtype, "ability": ab, "lit": lit, "diff": diff_of(qtype, text),
+        "text": text, "options": opts,
+        "answer": item.get(ans_key) or "",
+        "analysis": item.get("analysis") or "",
+        "loc": loc_of(lesson_no), "src": src,
+    }
+
+
+def write_books(book):
+    os.makedirs("site/js/books", exist_ok=True)
+    index = [{
+        "id": BOOK_ID, "grade": 7, "term": 1, "title": "七年级上册",
+        "edition": "人教统编", "mode": "open", "examMinutes": 40,
+        "file": f"js/books/{BOOK_ID}.js",
+    }]
+    with open("site/js/books/index.js", "w", encoding="utf-8") as f:
+        f.write("window.BOOKS_INDEX = " + json.dumps(index, ensure_ascii=False) + ";\n")
+    var = "BOOK_DATA_" + BOOK_ID.upper()
+    with open(f"site/js/books/{BOOK_ID}.js", "w", encoding="utf-8") as f:
+        f.write(f"window.{var} = " + json.dumps(book, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+
+def report(book):
+    from collections import Counter
+    qs = book["questions"]
+    print("questions:", len(qs))
+    print("  type   :", dict(Counter(q["type"] for q in qs)))
+    print("  ability:", dict(Counter(q["ability"] for q in qs)))
+    print("  lit    :", dict(Counter(l for q in qs for l in (q["lit"] or ["(none)"]))))
+    unk = sum(1 for q in qs if q["ability"] == "unknown")
+    print(f"  unknown: {unk} ({unk * 100.0 / len(qs):.1f}%)")
+    print("drills:", {k: sum(len(s["items"]) for s in v["sections"]) for k, v in book["drills"].items()})
+    print("sets  :", [(s["id"], sum(len(x["items"]) for x in s["sections"])) for s in book["sets"]])
+    print("pool  :", {k: len(v) for k, v in book["pool"].items()})
+    print("must/traps/quotes:", len(book["must"]), len(book["traps"]), len(book["quotes"]))
+    print("recite:", {k: len(v) for k, v in book["recite"].items()}, "tpl:", len(book["tpl"]))
+    size = os.path.getsize(f"site/js/books/{BOOK_ID}.js")
+    print(f"size: site/js/books/{BOOK_ID}.js = {size} bytes ({size / 1024:.0f} KB)")
+
+
 def main():
     kno = parse_kno()
     must = parse_must52()
@@ -384,91 +481,118 @@ def main():
     sticker = BE.parse_sticker()
     how = BE.parse_how()
 
-    # attach kno content to lessons (lessons 2-13)
+    # ---- 第 1 课剔除（保留占位，不进练习/卡片/统计）
+    must = [m for m in must if m.get("lesson") != 1]
+    qlesson = [1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8, 9, 12, 12, 12, 12, 12, 12]
+    for i, q in enumerate(quotes):
+        q["lesson"] = qlesson[i] if i < len(qlesson) else 0
+    quotes = [q for q in quotes if q.get("lesson", 0) != 1]
+    elesson = [1, 3, 3, 2, 2, 2, 3, 6, 4, 4, 5, 6, 6, 7, 7, 8, 8, 8, 10, 9, 11, 11, 12, 13, 13]
+    for i, e in enumerate(easy):
+        e["lesson"] = elesson[i] if i < len(elesson) else 0
+    easy = [e for e in easy if e.get("lesson", 0) != 1]
+
+    # ---- 统一题目池
+    questions = []
+    for m in mc:
+        no = m.get("lesson", 0)
+        m["unit"] = LESSON_UNIT.get(no, 0)
+        questions.append(make_question(f"{BOOK_ID}.mc.{m['n']}", "mc", no, m["unit"], m, "期末100题"))
+    for s in subj:
+        no = s.get("lesson", 0)
+        s["unit"] = LESSON_UNIT.get(no, 0)
+        questions.append(make_question(f"{BOOK_ID}.subj.{s['n']}", "subj", no, s["unit"], s,
+                                       "期末42主观", text_key="q", ans_key="a"))
+
+    drills_ref = {}
+    for no_s, d in drills.items():
+        no = int(no_s)
+        unit = LESSON_UNIT.get(no, 0)
+        secs, k = [], 0
+        for sec in d["sections"]:
+            items = []
+            for it in sec["items"]:
+                if it.get("type") == "text":
+                    items.append({"text": it.get("text", "")})
+                    continue
+                k += 1
+                qid_ = f"{BOOK_ID}.drill.{no}.{k}"
+                items.append(qid_)
+                questions.append(make_question(qid_, "drill", no, unit, it, "一课一练"))
+            secs.append({"title": sec.get("title", ""), "items": items})
+        drills_ref[lid(no)] = {"title": d.get("title", ""), "sections": secs}
+
+    sets_ref = []
+    for e in exams:
+        unit = unit_from_label(e.get("unit", ""))
+        secs, k = [], 0
+        for sec in e["sections"]:
+            items = []
+            for it in sec["items"]:
+                if it.get("type") == "text":
+                    items.append({"text": it.get("text", "")})
+                    continue
+                k += 1
+                qid_ = f"{BOOK_ID}.set.{e['id']}.{k}"
+                items.append(qid_)
+                questions.append(make_question(qid_, "mm70" if e["id"] == "mm70" else "set",
+                                               0, unit, it, f"套卷 {e['id']}"))
+            secs.append({"title": sec.get("title", ""), "items": items})
+        sets_ref.append({"id": e["id"], "unit": e.get("unit", ""), "title": e["title"],
+                         "note": e.get("note", ""), "sections": secs})
+
+    pool = {
+        "mc": [f"{BOOK_ID}.mc.{m['n']}" for m in mc],
+        "subj": [f"{BOOK_ID}.subj.{s['n']}" for s in subj],
+    }
+
+    # ---- 知识类
+    must_out = [{"unit": m.get("unit", 0), "lesson": lid(m.get("lesson", 0)),
+                 "q": m["q"], "a": m["a"], "key": True} for m in must]
+    traps_out = [{"unit": e.get("unit") or LESSON_UNIT.get(e.get("lesson", 0), 0),
+                  "lesson": lid(e.get("lesson", 0)), "stmt": e["stmt"],
+                  "verdict": e.get("verdict"), "exp": e.get("exp", "")} for e in easy]
+    quotes_out = [{"unit": LESSON_UNIT.get(q.get("lesson", 0), 0), "lesson": lid(q.get("lesson", 0)),
+                   "q": q["q"], "a": q["a"]} for q in quotes]
+
+    # ---- 单元 / 课
     lesson_kno = {}
     for u in kno.values():
         for ls in u["lessons"]:
             lesson_kno[ls["no"]] = ls["sections"]
 
-    data = {
-        "units": [
-            {
-                "no": u,
-                "title": UNITS_META[u]["title"],
-                "intro": UNITS_META[u]["intro"],
-                "activity": UNITS_META[u]["activity"],
-                "map": f"assets/pdfs/map-{u}.pdf",
-                "lessons": [
-                    {
-                        "no": no,
-                        "title": LESSONS[no]["title"],
-                        "sections": lesson_kno.get(no, []),
-                        "pages": LESSONS[no]["pages"],
-                        "map": LESSONS[no]["map"],
-                    }
-                    for no in sorted(LESSONS) if LESSON_UNIT[no] == u
-                ],
-            }
-            for u in [1, 2, 3, 4]
-        ],
-        "must52": must,
-        "easy29": easy,
-        "quotes": quotes,
-        "mc": mc,
-        "subj": subj,
-        "drills": drills,
-        "exams": exams,
-        "early": early,
-        "outline": outline,
-        "sticker": sticker,
-        "how": how,
+    units = []
+    for u in [1, 2, 3, 4]:
+        lessons = []
+        if u == 1:
+            lessons.append({"id": lid(1), "no": 1, "title": "开启初中生活", "sections": [],
+                            "pages": [1, 15], "map": "assets/pdfs/map-1.pdf", "removed": True})
+        for no in sorted(LESSONS):
+            if LESSON_UNIT[no] != u:
+                continue
+            lessons.append({"id": lid(no), "no": no, "title": LESSONS[no]["title"],
+                            "sections": lesson_kno.get(no, []),
+                            "pages": LESSONS[no]["pages"], "map": LESSONS[no]["map"],
+                            "removed": False})
+        units.append({"no": u, "title": UNITS_META[u]["title"], "intro": UNITS_META[u]["intro"],
+                      "activity": UNITS_META[u]["activity"], "map": f"assets/pdfs/map-{u}.pdf",
+                      "lessons": lessons})
+
+    book = {
+        "book": BOOK_ID,
+        "units": units,
+        "questions": questions,
+        "drills": drills_ref,
+        "sets": sets_ref,
+        "pool": pool,
+        "must": must_out,
+        "traps": traps_out,
+        "quotes": quotes_out,
+        "recite": {"early": early, "outline": outline, "sticker": sticker},
+        "tpl": how,
     }
-    # drop lesson 1 references from must/easy/quotes per user requirement
-    data["must52"] = [m for m in must if m.get("lesson") != 1]
-    data["quotes"] = quotes  # lesson tagging done in frontend? tag here:
-    qlesson = [1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8, 9, 12, 12, 12, 12, 12, 12]
-    for i, q in enumerate(data["quotes"]):
-        q["lesson"] = qlesson[i] if i < len(qlesson) else 0
-    data["quotes"] = [q for q in data["quotes"] if q.get("lesson", 0) != 1]
-
-    # easy: manual lesson mapping (by index in file order)
-    elesson = [1, 3, 3, 2, 2, 2, 3, 6, 4, 4, 5, 6, 6, 7, 7, 8, 8, 8, 10, 9, 11, 11, 12, 13, 13]
-    for i, e in enumerate(data["easy29"]):
-        e["lesson"] = elesson[i] if i < len(elesson) else 0
-    data["easy29"] = [e for e in data["easy29"] if e.get("lesson", 0) != 1]
-
-    # unit numbers for mc / subj
-    def ul(lesson):
-        if lesson in (2, 3): return 1
-        if lesson in (4, 5, 6, 7): return 2
-        if lesson in (8, 9, 10): return 3
-        if lesson in (11, 12, 13): return 4
-        return 0
-    for m in mc: m["unit"] = ul(m.get("lesson", 0))
-    for s in subj: s["unit"] = ul(s.get("lesson", 0))
-
-    # lesson 1 removed from scope per user request: keep as placeholder
-    l1 = {"no": 1, "title": "开启初中生活", "sections": [], "pages": [1, 15],
-          "map": "assets/pdfs/map-1.pdf", "removed": True}
-    data["units"][0]["lessons"].insert(0, l1)
-
-    js = "window.DATA = " + json.dumps(data, ensure_ascii=False, indent=1) + ";\n"
-    with open("site/js/data.js", "w", encoding="utf-8") as f:
-        f.write(js)
-    print("kno lessons:", {k: len(v) for k, v in lesson_kno.items()})
-    print("must52:", len(must), "-> kept", len(data["must52"]))
-    print("easy29:", len(easy), "-> kept", len(data["easy29"]))
-    print("quotes:", len(quotes), "-> kept", len(data["quotes"]))
-    print("mc:", len(mc), "no-lesson:", sum(1 for m in mc if m["lesson"] == 0), "lesson1:", sum(1 for m in mc if m["lesson"] == 1))
-    bad = [m["n"] for m in mc if len(m["options"]) != 4]
-    print("mc missing options:", bad)
-    print("subj:", len(subj), "no-lesson:", sum(1 for s in subj if s["lesson"] == 0))
-    print("drills:", {k: sum(len(s['items']) for s in v['sections']) for k, v in drills.items()})
-    print("exams:", [(e['id'], sum(len(s['items']) for s in e['sections'])) for e in exams])
-    print("early:", len(early), "outline:", len(outline), "sticker:", len(sticker), "how:", [len(d['blocks']) for d in how])
-    no_ans = {e['id']: [i['n'] for s in e['sections'] for i in s['items'] if i['type'] != 'text' and not i['answer']]
-              for e in exams}
-    print("exam items w/o answer:", {k: v[:6] for k, v in no_ans.items() if v})
+    write_books(book)
+    report(book)
 
 if __name__ == "__main__":
     main()
