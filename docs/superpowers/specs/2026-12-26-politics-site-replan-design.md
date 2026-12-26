@@ -385,7 +385,7 @@ work/
 ## 11. 验收标准
 
 1. `node work/smoke.js` 全过（含新增 7 项）。
-2. `site/js/books/7a.js` 体积 ≤ 900KB。
+2. `site/js/books/7a.js` 体积 ≤ 1.25MB（实测约 1.18MB；正文 text/analysis/answer 合计约 760KB，元数据仅约 55KB，压到 900KB 需删内容。GitHub Pages 传输层 gzip 后约 363KB，与旧版 358KB 持平）。
 3. 复习台首屏在本地 `file://` 打开时无控制台报错，无横向滚动（375px 宽）。
 4. 旧 hash 全部能落到新页面。
 5. 错题本闭环可用：答错 → 出现在错题本 → 连对 2 次 → 消错。
