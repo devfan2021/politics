@@ -47,6 +47,11 @@
 - 掌握度：`0.5*情境定位 + 0.3*页码定位 + 0.2*要点自评`，0 未接触 / 1 见过 / 2 能定位 / 3 能答
 - 卡片渲染注意：`innerHTML` 拼出的题目不带事件，需在 `innerHTML` 之后重新绑定（`POL.render` 用 `appendChild` 而非 `outerHTML`）
 
+## 多册状态
+- S1（册配置化）、S2（册切换 + 跨册错题）已完成：`work/books/<id>.py` + `POL.ensureBook/switchBook` + 错题按册分组
+- **S3–S5 暂缓**：其他年级（7下/8/9）与中考专题/真题暂不做；当前 `BOOKS_INDEX` 只有 7a 一条，册切换器单册时不渲染
+- 相关文档：[设计](../docs/superpowers/specs/2026-12-27-multibook-zhongkao-design.md) · [S1-S2 计划](../docs/superpowers/plans/2026-12-27-multibook-s1-s2-plan.md)
+
 ## 数据（`window.BOOK_DATA_7A`）
 | 字段 | 内容 |
 |---|---|
