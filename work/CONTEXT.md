@@ -24,15 +24,20 @@
 - `work/txt/` 47 份提取文本
 - `work/parse_exam.py` 通用考试/练习解析器
 - `work/build_extra.py` 练习/模拟卷/问答包/方法文档解析
-- `work/build_data.py` 主构建 → `site/js/books/index.js` + `site/js/books/7a.js`
+- `work/books/<id>.py` 册配置（META/UNITS/LESSONS/SOURCES/FIXES）—— 新增一册只写这一份
+- `work/build_data.py` 主构建（`--book` / `--all`）→ `site/js/books/index.js` + `site/js/books/<id>.js`
 - `work/check_data.py` 数据校验（只读，退出码 0 才算过）
-- `work/smoke.js` 冒烟测试（`node work/smoke.js`，50 项）
+- `work/smoke.js` 冒烟测试（`node work/smoke.js`，58 项）
 - `site/`：index.html、css/style.css、js/{core.js, app.js, books/, views/}、assets/pdfs/（6 份 PDF）
 
 ## 前端（v5）
 - `js/core.js`：`window.POL` 命名空间 —— store / state / 路由 / 旧 hash 重定向 / `itemEl` / `page` / `IDX` / 错题与掌握度
 - `js/views/*.js`：book / drill / exam / home，各自挂 `POL.views.*`（加载顺序见 index.html）
-- `js/app.js`：启动器，读 `BOOKS_INDEX` → 注入册数据 `<script>` → `POL.boot()`
+- `js/app.js`：启动器，读 `BOOKS_INDEX` → `POL.ensureBook()` → `POL.boot()`
+- 按册缓存（S2）：`POL.books/qmaps/idxs` 内部缓存，`POL.current()` 当前册 id，`POL.ensureBook(id,cb)` 懒加载，`POL.switchBook(id)` 切册回 `#/`；`POL.book/qmap/IDX()` 仍是当前册别名（视图零改动）
+- 跨册取题：`POL.q(id)` 先查当前册，再按 id 前缀（`7a.mc.3` → `7a`）找已加载册
+- 册切换器：复习台顶部 chips，仅 `BOOKS_INDEX.length > 1` 时渲染
+- 错题本按册分组（`details.wbook`）：当前册默认展开，未加载册点按钮才 `ensureBook`
 - 路由：`#/`（复习台）`#/drill/{locate|page|tpl}` `#/book` `#/book/u/N` `#/book/lesson/7a-2` `#/book/lib`
   `#/exam` `#/exam/set/ID` `#/exam/pool/{mc|subj|drill}` `#/exam/wrong` `#/exam/tpl/{how|traps|quotes}`
 - 旧 hash（`#/u/N` `#/lesson/N` `#/find` `#/flash/*` `#/mem/*` `#/quiz/*` `#/exams` `#/exam/ID` `#/tips/*` `#/lib`）全部重定向
@@ -56,18 +61,18 @@
 | tpl | 2 篇答题方法/模板 |
 
 命题属性：`type` mc/short/analysis/debate/practice；`ability` info/apply/explain/argue/unknown；`lit` 字符串数组（五素养）。
-`unknown` 23 题（3.2%），全部来自 sm23 卷无题干。
+`unknown` 0 题（sm23 题干已修）。
 
 ## 常用命令
 ```
-python3 work/build_data.py      # 重建 site/js/books/{index,7a}.js（仓库根跑）
+python3 work/build_data.py --book 7a   # 只重建这一册（无参数等价 --book 7a）
+python3 work/build_data.py --all       # 按 META.order 重建 work/books/ 下全部册
 python3 work/check_data.py      # 数据校验（结构 / 引用 / 分布 / 体积）
-node work/smoke.js              # 冒烟测试（50 项）
+node work/smoke.js              # 冒烟测试（58 项）
 git add -A && git commit -m "..." && git -c 'http.https://github.com/.proxy=' push origin main
 ```
 
 ## 已知问题
-- `sm23`（简答题·期中专项 23 题）23 道题**题干为空**，源文件解析时丢失，旧版同样如此；`check_data.py` 标 WARN。修 `parse_exam.py` 可一并解决 `unknown` 标注。
 - 少量重印卷题解析缺失（约 4%：mid2/top1-4 个别题无 answer）
 - 本机 Chrome headless 不可用（mach-port crash）；沙箱内起静态服务用 curl 也连不通，验证主要靠 `node work/smoke.js`
 - `work/chk.py`、`work/spot.py` 为调试脚本，可忽略/删除

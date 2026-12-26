@@ -229,6 +229,18 @@ mark { background: #ffe9a8; border-radius: 3px; padding: 0 2px; }
 .bul { list-style: none; padding: 0 14px 10px; margin: 6px 0; display: grid; gap: 6px; }
 .bul li { font-size: 13.5px; line-height: 1.7; background: var(--bg); border-left: 3px solid var(--brand); border-radius: 0 8px 8px 0; padding: 7px 10px; }
 .doc-tag { color: var(--brand); font-weight: 800; margin-right: 4px; font-size: 12.5px; }
+
+/* 册切换器（单册时不渲染） */
+.booksw { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; }
+.booksw .chip { flex: 0 0 auto; border: 1px solid var(--line); background: var(--card); color: var(--ink2); border-radius: 99px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.booksw .chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* 错题本按册分组 */
+.wbook { border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; background: var(--card); }
+.wbook > summary { cursor: pointer; padding: 10px 14px; font-weight: 800; display: flex; align-items: center; gap: 8px; list-style: none; }
+.wbook > summary::-webkit-details-marker { display: none; }
+.wbook > summary .dim { margin-left: auto; font-weight: 600; font-size: 12px; }
+.wbook > div { padding: 0 12px 10px; }
 .hot .tab { cursor: pointer; }
 .tab { cursor: pointer; }
 

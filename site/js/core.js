@@ -106,21 +106,88 @@ window.POL = (function () {
   };
   POL.MASTERY_T = ["未接触", "见过", "能定位", "能答"];
 
-  /* ---------- 册数据 ---------- */
+  /* ---------- 册数据（按册缓存） ---------- */
+  const BOOKS = {}, QMAPS = {}, IDXS = {};
+  let CURRENT = "";
+  let hashBound = false;
+
+  function dataVar(id) { return "BOOK_DATA_" + String(id).toUpperCase(); }
+
+  /* 按册取题目表：已 boot 的直接用，只加载过 script 的现建一次 */
+  function qmapOf(id) {
+    if (QMAPS[id]) return QMAPS[id];
+    const data = BOOKS[id] || window[dataVar(id)];
+    if (!data) return null;
+    BOOKS[id] = data;
+    const m = {};
+    (data.questions || []).forEach((q) => { m[q.id] = q; });
+    QMAPS[id] = m;
+    return m;
+  }
+
+  POL.loadScript = function (src, cb) {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => cb && cb(null);
+    s.onerror = () => cb && cb(new Error(src));
+    document.head.appendChild(s);
+  };
+
   POL.boot = function (meta, data) {
     POL.meta = meta;
+    CURRENT = meta.id;
+    BOOKS[meta.id] = data;
     POL.book = data;
-    POL.qmap = {};
-    data.questions.forEach((q) => { POL.qmap[q.id] = q; });
+    POL.qmap = qmapOf(meta.id);
     POL.lessons = [];
     data.units.forEach((u) => u.lessons.forEach((l) => POL.lessons.push(Object.assign({ unit: u.no }, l))));
     buildIDX();
-    window.addEventListener("hashchange", () => POL.render());
+    IDXS[meta.id] = IDX;
+    if (!hashBound) {
+      window.addEventListener("hashchange", () => POL.render());
+      hashBound = true;
+    }
     POL.render();
   };
 
+  POL.current = () => CURRENT;
+  POL.booksMeta = () => window.BOOKS_INDEX || [];
+  POL.isLoaded = (id) => !!BOOKS[id] || !!window[dataVar(id)];
+
+  /* 确保某册数据可用（已加载则不重复注入 script） */
+  POL.ensureBook = function (id, cb) {
+    const meta = POL.booksMeta().find((m) => m.id === id);
+    if (!meta) return cb && cb(new Error("未知册：" + id));
+    if (POL.isLoaded(id)) { qmapOf(id); return cb && cb(null, meta, BOOKS[id]); }
+    POL.loadScript(meta.file, (err) => {
+      if (err || !window[dataVar(id)]) return cb && cb(err || new Error("册数据缺失：" + id));
+      qmapOf(id);
+      cb(null, meta, BOOKS[id]);
+    });
+  };
+
+  /* 切册：加载 → 记住选择 → 重新 boot → 回复习台 */
+  POL.switchBook = function (id, cb) {
+    if (id === CURRENT) return cb && cb();
+    POL.ensureBook(id, (err, meta, data) => {
+      if (err) return;
+      POL.state.plan.book = id;
+      POL.save();
+      if (location.hash && location.hash.replace(/^#\/?/, "") !== "") location.hash = "#/";
+      POL.boot(meta, data);
+      if (cb) cb();
+    });
+  };
+
   POL.lesson = (id) => POL.lessons.find((l) => l.id === id);
-  POL.q = (id) => POL.qmap[id];
+  /* 跨册取题：先当前册，再按 id 前缀（7a.mc.3 → 7a）找 */
+  POL.q = function (id) {
+    if (!id) return undefined;
+    const cur = qmapOf(CURRENT);
+    if (cur && cur[id]) return cur[id];
+    const m = qmapOf(String(id).split(".")[0]);
+    return m ? m[id] : undefined;
+  };
   POL.lessonNo = (id) => +String(id || "").replace(/^.*-/, "") || 0;
   POL.lessonLabel = (id) => (id ? "第" + POL.lessonNo(id) + "课" : "");
 
@@ -173,7 +240,7 @@ window.POL = (function () {
   const L = ["A", "B", "C", "D"];
   POL.itemEl = function (q, opt) {
     opt = opt || {};
-    if (typeof q === "string") q = POL.qmap[q] || { text: "", answer: "" };
+    if (typeof q === "string") q = POL.q(q) || { text: "", answer: "" };
     if (!q.id) {
       const box = document.createElement("div");
       box.innerHTML = `<div class="q"><div class="q-top"><span class="tag text">资料</span></div><div class="stem">${POL.esc(q.text).replace(/\n/g, "<br>")}</div></div>`;
@@ -264,7 +331,7 @@ window.POL = (function () {
   /* 旧 hash → 新 hash（一次性兼容，见设计文档 3.3） */
   const LEGACY = [
     [/^u\/(\d+)$/, (m) => `book/u/${m[1]}`],
-    [/^lesson\/(\d+)$/, (m) => `book/lesson/${POL.book ? POL.book.book : "7a"}-${m[1]}`],
+    [/^lesson\/(\d+)$/, (m) => `book/lesson/${CURRENT || "7a"}-${m[1]}`],
     [/^find$/, () => "drill/locate"],
     [/^find\/(.*)$/, (m) => `drill/locate/${m[1]}`],
     [/^flash(\/.*)?$/, () => "drill/tpl"],

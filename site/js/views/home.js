@@ -28,6 +28,7 @@
       const B = P.book;
       let worst = null, low = 101;
       B.units.forEach((u) => { const p = P.unitPct(u); if (p < low) { low = p; worst = u; } });
+      if (!worst) return { t: "先看教材目录", s: "本册暂无单元数据", h: "#/book", why: "" };
       return {
         t: `第${P.UNITS[worst.no - 1]}单元 · 逐课过一遍`, s: `掌握度最低的单元（${low}%）· 考点 → 一课一练`,
         h: `#/book/u/${worst.no}`, why: "倒计时还够，先把每个单元的定位反射打牢",
@@ -38,12 +39,21 @@
     }
     if (st.main === "set") {
       const s = P.book.sets.find((x) => !P.state.mock[x.id]) || P.book.sets[0];
+      if (!s) return { t: "做一套限时模考", s: "本册暂无套卷", h: "#/exam", why: "" };
       return { t: `限时模考 · ${s.title}`, s: "进卷即计时，交卷看得分率", h: `#/exam/set/${s.id}`, why: "只剩一周，要练的是考场节奏" };
     }
     if (st.main === "wrong") {
       return { t: "错题本全量回收", s: "连对 2 次才算消错", h: "#/exam/wrong", why: "考前一两天，只碰错题和模板" };
     }
     return { t: "先设考试日期", s: "设好后系统按天数派任务", h: "", why: "" };
+  }
+
+  /* 册切换器：只有一册时不显示 */
+  function bookSwitcher() {
+    const metas = P.booksMeta();
+    if (metas.length < 2) return "";
+    return `<div class="booksw">${metas.map((m) =>
+      `<button class="chip${m.id === P.meta.id ? " on" : ""}" data-book="${m.id}">${esc(m.title)}</button>`).join("")}</div>`;
   }
 
   P.views.home = function () {
@@ -76,6 +86,7 @@
         <div><h1>道法 · ${esc(P.meta.title)}</h1>
         <p class="sub">${P.meta.mode === "open" ? "开卷考" : "闭卷考"} · 练「定位 → 翻书 → 套模板」三件套</p></div>
         <button class="btn-s" id="resetBtn">重置进度</button></header>
+      ${bookSwitcher()}
 
       <div class="countdown">
         ${days === null
@@ -103,6 +114,13 @@
       <p class="dim">掌握度 = 情境定位 50% + 页码定位 30% + 要点自评 20%；没练过的课按 0 计入，所以只有真练了才会涨。</p>`);
 
     /* 事件绑定 */
+    P.$$(".booksw .chip", root).forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.book === P.meta.id) return;
+        b.textContent = "加载中…";
+        P.switchBook(b.dataset.book);
+      };
+    });
     P.$$(".task", root).forEach((card) => {
       const btn = P.$(".tick", card);
       btn.onclick = (ev) => {

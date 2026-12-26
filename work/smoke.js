@@ -199,6 +199,55 @@ for (const r of routes) {
   ok(win.localStorage._m["df7a.done"] != null, "旧 key 保留未删");
 }
 
+/* ---------- 9. 多册：切换 / 跨册取题 / 错题分组 / 旧 hash ---------- */
+{
+  const win = makeWin();
+  win.location.hash = "#/";
+  loadStack(win);
+  const P = win.POL;
+  const mkQ = (id, book, lesson, text) => ({
+    id, book, lesson, unit: 1, type: "mc", ability: "info", lit: [], diff: 1,
+    text, options: ["甲", "乙", "丙", "丁"], answer: "A", analysis: "", loc: "", src: "假册",
+  });
+  win.BOOK_DATA_7B = {
+    book: "7b",
+    units: [{ no: 1, title: "假单元", intro: "", activity: [], map: "", lessons: [
+      { id: "7b-1", no: 1, title: "假课一", sections: [], pages: [1, 2], map: 1, removed: false },
+      { id: "7b-2", no: 2, title: "假课二", sections: [], pages: [3, 4], map: 1, removed: false },
+    ] }],
+    questions: [mkQ("7b.mc.1", "7b", "7b-1", "假题一"), mkQ("7b.mc.2", "7b", "7b-2", "假题二"),
+      mkQ("7b.mc.3", "7b", "7b-2", "假题三")],
+    drills: {}, sets: [], pool: { mc: [], subj: [] }, must: [], traps: [], quotes: [],
+    recite: { early: [], outline: [], sticker: [] }, tpl: [],
+  };
+  win.BOOKS_INDEX.push({ id: "7b", grade: 7, term: 2, title: "七年级下册", edition: "人教统编",
+    mode: "open", examMinutes: 40, kind: "textbook", order: 72, file: "js/books/7b.js" });
+
+  P.boot(win.BOOKS_INDEX[0], win.BOOK_DATA_7A);
+  ok(P.current() === "7a" && P.booksMeta().length === 2, "初始当前册 7a，索引 2 册");
+
+  P.switchBook("7b");
+  ok(P.current() === "7b" && P.book.book === "7b" && P.IDX().length === 3, "切到 7b 后索引来自 7b（3 条）");
+  ok(P.q("7b.mc.1") && P.q("7b.mc.1").text === "假题一", "7b 题目可查");
+  ok(P.q("7a.mc.3") && P.q("7a.mc.3").book === "7a", "跨册取题：7b 下仍取得到 7a 的题");
+  ok(P.redirect("lesson/3") === "book/lesson/7b-3", "旧 hash 用当前册：lesson/3 → 7b-3");
+
+  P.state.plan.examDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  P.render();
+  ok((P.lastHtml || "").includes("booksw"), "两册时复习台出现册切换器");
+
+  P.state.wrong["7a.mc.3"] = { n: 1, lastAt: Date.now(), streak: 0 };
+  P.state.wrong["7b.mc.1"] = { n: 1, lastAt: Date.now(), streak: 0 };
+  const captured = [];
+  P.page = () => ({ querySelector: () => { const e = El("div"); captured.push(e); return e; }, querySelectorAll: () => [] });
+  P.views.examWrong();
+  const list = captured[0];
+  ok(list.children.length === 2, "错题按册分成 2 组");
+  ok(list.children[0].innerHTML.includes("七年级下册") && list.children[1].innerHTML.includes("七年级上册"),
+    "当前册分组排在前（7b → 7a）");
+  ok(list.children[0].open === true, "当前册分组默认展开");
+}
+
 /* ---------- 8. 数据校验脚本 ---------- */
 {
   const { execFileSync } = require("child_process");

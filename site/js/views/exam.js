@@ -136,27 +136,51 @@
   /* ---------- 错题本 ---------- */
   P.views.examWrong = function () {
     const ids = P.wrongIds();
-    const qs = ids.map((id) => P.q(id)).filter(Boolean);
+    const groups = {};
+    ids.forEach((id) => { const bid = String(id).split(".")[0]; (groups[bid] = groups[bid] || []).push(id); });
+    const books = Object.keys(groups).sort((a, b) => (a === P.meta.id ? -1 : b === P.meta.id ? 1 : a.localeCompare(b)));
+    const known = ids.map((id) => P.q(id)).filter(Boolean);
     const byType = {};
-    qs.forEach((q) => { byType[q.type] = (byType[q.type] || 0) + 1; });
-    const weak = Object.entries(qs.reduce((m, q) => { const k = P.ABILITY[q.ability] || "未标注"; m[k] = (m[k] || 0) + 1; return m; }, {}))
+    known.forEach((q) => { byType[q.type] = (byType[q.type] || 0) + 1; });
+    const weak = Object.entries(known.reduce((m, q) => { const k = P.ABILITY[q.ability] || "未标注"; m[k] = (m[k] || 0) + 1; return m; }, {}))
       .sort((a, b) => b[1] - a[1])[0];
-    const diag = qs.length
-      ? `待回收 <b>${qs.length}</b> 题${weak ? ` · 最弱维度：<b>${weak[0]}</b>（${weak[1]} 题）` : ""}${Object.keys(byType).length ? " · " + Object.entries(byType).map(([k, v]) => `${P.TYPES[k] || k} ${v}`).join(" / ") : ""}`
+    const diag = ids.length
+      ? `待回收 <b>${ids.length}</b> 题${weak ? ` · 最弱维度：<b>${weak[0]}</b>（${weak[1]} 题）` : ""}${Object.keys(byType).length ? " · " + Object.entries(byType).map(([k, v]) => `${P.TYPES[k] || k} ${v}`).join(" / ") : ""}`
       : "错题本是空的——先去刷题或做一套卷。";
     const root = P.page("exam", `<h2>错题本</h2>${tabs("#/exam/wrong")}
-      <div class="tipbox">${diag}<br><span class="dim">规则：答错入本；重做答对连对 2 次自动消错。</span></div>
+      <div class="tipbox">${diag}<br><span class="dim">规则：答错入本；重做答对连对 2 次自动消错。多册时按册分组，当前册默认展开。</span></div>
       <div id="wlist"></div>`);
     const list = P.$("#wlist", root);
-    if (!qs.length) { list.innerHTML = `<p class="dim">暂无错题。</p>`; return root; }
-    qs.slice(0, 30).forEach((q) => {
-      const w = P.state.wrong[q.id] || { n: 1, streak: 0 };
-      const head = document.createElement("div");
-      head.className = "wmeta";
-      head.innerHTML = `<span class="tag">${P.TYPES[q.type] || q.type}</span><span class="tag ab">${P.ABILITY[q.ability] || ""}</span>
-        <span class="dim">错 ${w.n} 次 · 连对 ${w.streak}/2${q.loc ? " · " + esc(q.loc) : ""}</span>`;
-      list.appendChild(head);
-      list.appendChild(P.itemEl(q, { selfEval: !(q.options || []).length }));
+    if (!ids.length) { list.innerHTML = `<p class="dim">暂无错题。</p>`; return root; }
+
+    books.forEach((bid) => {
+      const meta = P.booksMeta().find((m) => m.id === bid) || { title: bid };
+      const d = document.createElement("details");
+      d.className = "wbook";
+      if (bid === P.meta.id) d.open = true;
+      d.innerHTML = `<summary>${esc(meta.title || bid)}<span class="dim">${groups[bid].length} 题</span></summary>`;
+      const body = document.createElement("div");
+      d.appendChild(body);
+      if (P.isLoaded(bid)) {
+        groups[bid].slice(0, 30).forEach((qid) => {
+          const q = P.q(qid);
+          if (!q) return;
+          const w = P.state.wrong[q.id] || { n: 1, streak: 0 };
+          const head = document.createElement("div");
+          head.className = "wmeta";
+          head.innerHTML = `<span class="tag">${P.TYPES[q.type] || q.type}</span><span class="tag ab">${P.ABILITY[q.ability] || ""}</span>
+            <span class="dim">错 ${w.n} 次 · 连对 ${w.streak}/2${q.loc ? " · " + esc(q.loc) : ""}</span>`;
+          body.appendChild(head);
+          body.appendChild(P.itemEl(q, { selfEval: !(q.options || []).length }));
+        });
+      } else {
+        const btn = document.createElement("button");
+        btn.className = "btn-s";
+        btn.textContent = `加载「${meta.title || bid}」的错题`;
+        btn.onclick = () => P.ensureBook(bid, (err) => { if (!err) P.render(); });
+        body.appendChild(btn);
+      }
+      list.appendChild(d);
     });
     return root;
   };
