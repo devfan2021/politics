@@ -181,7 +181,9 @@ window.BOOKS_INDEX = [{
   drills: { "7a-2": { sections: [{ title: "...", items: ["qid", "qid"] }] } },
   sets: [{ id: "m1a", unit: "第一单元", title: "...", note: "...",
            sections: [{ title: "...", items: ["qid", "qid"] }] }],
-  traps: [...], quotes: [...], tpl: [...]
+  pool: { mc: ["7a.mc.1"], subj: ["7a.subj.1"] },
+  must: [...], traps: [...], quotes: [...], tpl: [...],
+  recite: { early: [...], outline: [...], sticker: [...] }
 }
 ```
 
@@ -195,7 +197,7 @@ window.BOOKS_INDEX = [{
   book: "7a", lesson: "7a-2", unit: 1,
   type: "mc" | "short" | "analysis" | "debate" | "practice",
   ability: "info" | "apply" | "explain" | "argue" | "unknown",
-  lit: "政治认同" | "道德修养" | "法治观念" | "健全人格" | "责任意识" | "unknown",
+  lit: ["健全人格"],          // 字符串数组，多素养并列；判不出为 []
   diff: 1,                   // 1 易 2 中 3 难
   text: "...", options: ["...", "..."], answer: "...", analysis: "...",
   loc: "P16 · 第2课 认识自己", src: "一课一练"
