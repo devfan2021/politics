@@ -215,3 +215,8 @@ SOURCES = {
         {"file": "初中道法：主观题万能答题模版.txt", "title": "主观题万能答题模版"},
     ],
 }
+
+# ---- 答题模板（人工整理版，见 work/tpl_7a.py）----
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+from tpl_7a import TPL  # noqa: E402

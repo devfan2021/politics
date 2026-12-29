@@ -95,6 +95,17 @@ def main():
         ok(all(t["lesson"] != f"{book_id}-1" for t in B["traps"]), f"{book_id}: traps 不含第 1 课")
         ok(all(q["lesson"] != f"{book_id}-1" for q in B["quotes"]), f"{book_id}: quotes 不含第 1 课")
 
+        # 答题模板（结构化）
+        tpl = B.get("tpl") or {}
+        tgroups = tpl.get("groups") or []
+        tcards = [c for g in tgroups for c in (g.get("cards") or [])]
+        tids = [c.get("id") for c in tcards]
+        ok(len(tgroups) >= 1 and all(g.get("title") and g.get("cards") for g in tgroups),
+           f"{book_id}: tpl 分组结构完整（{len(tgroups)} 组）")
+        ok(len(tids) == len(set(tids)) and all(tids), f"{book_id}: tpl 卡片 id 唯一（{len(tcards)} 张）")
+        ok(all(c.get("title") and isinstance(c.get("steps"), list) and c["steps"] for c in tcards),
+           f"{book_id}: tpl 每张卡片有标题和步骤")
+
         # 统计
         print(f"\n--- {book_id} 统计")
         print("  questions :", len(qs))
@@ -105,6 +116,7 @@ def main():
         print("  drills    :", {k: sum(len(s["items"]) for s in v["sections"]) for k, v in B["drills"].items()})
         print("  sets      :", [(s["id"], sum(len(x["items"]) for x in s["sections"])) for s in B["sets"]])
         print("  pool      :", {k: len(v) for k, v in B["pool"].items()})
+        print(f"  tpl       : {len(tgroups)} groups / {len(tcards)} cards")
         print(f"  size      : {size} bytes ({size / 1024:.0f} KB)")
 
     print()

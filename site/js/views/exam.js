@@ -188,60 +188,72 @@
   /* ---------- 模板 ---------- */
   const TPL_TABS = [["how", "答题方法"], ["traps", "易错易混"], ["quotes", "名言警句"]];
 
-  /* 长文档结构化：分节可折叠 + 条目化（PDF 抽取出来是一整段几千字） */
-  const DOC_MARK = /(?=“[^”]{1,12}”型(?:题目|简答题|题))|(?=【[^】]{2,10}】)|(?=\d{1,2}[.、]\s?[^\d])|(?=（\d+）)|(?=[①②③④⑤⑥⑦⑧⑨⑩])/g;
-
-  function splitLong(x) {
-    return x.split(DOC_MARK).map((s) => s.trim()).filter(Boolean);
-  }
-
-  function liHtml(s) {
-    const m = /^(【[^】]{1,12}】)([\s\S]*)$/.exec(s);
-    return m ? `<li><b class="doc-tag">${esc(m[1])}</b>${esc(m[2])}</li>` : `<li>${esc(s)}</li>`;
-  }
-
-  function paraHtml(x) {
-    const segs = splitLong(x);
-    if (segs.length < 2) return `<p class="doc-p">${esc(x)}</p>`;
-    return `<ul class="bul">${segs.map(liHtml).join("")}</ul>`;
-  }
-
-  /* 单段长文 → 按 "01/02/03/04" 切成 h2 + 正文 */
-  function normalizeDoc(doc) {
-    const bs = doc.blocks || [];
-    if (bs.length === 1 && bs[0].t === "p" && bs[0].x.length > 600) {
-      const secs = bs[0].x.split(/(?=(?:^|\s)\d{2}\s+[^\d])/).map((s) => s.trim()).filter(Boolean);
-      const out = [];
-      secs.forEach((s) => {
-        const m = /^(\d{2})\s+([^\s\d“【：]{2,20})\s*([\s\S]*)$/.exec(s);
-        if (m) {
-          out.push({ t: "h2", x: `${m[1]} ${m[2].trim()}` });
-          if (m[3].trim()) out.push({ t: "p", x: m[3].trim() });
-        } else out.push({ t: "p", x: s });
-      });
-      return out;
-    }
-    return bs;
-  }
-
-  function renderDoc(doc) {
-    const bs = normalizeDoc(doc);
-    let html = `<div class="ksec doc"><h3>${esc(doc.title)}</h3>`;
-    let opened = false, first = true;
-    bs.forEach((b) => {
-      if (b.t === "h2") {
-        if (opened) html += "</details>";
-        html += `<details class="doc-sec"${first ? " open" : ""}><summary>${esc(b.x)}</summary>`;
-        opened = true; first = false;
-      } else if (b.t === "h3") {
-        html += `<h4 class="doc-h">${esc(b.x)}</h4>`;
-      } else {
-        html += paraHtml(b.x);
-      }
+  /* 结构化答题模板：分组卡片 + 关键词筛选 */
+  function tplHay(c) {
+    const parts = [c.title, c.when, c.tip];
+    (c.steps || []).forEach((s) => {
+      if (typeof s === "string") parts.push(s);
+      else parts.push(s.t, s.d);
     });
-    if (opened) html += "</details>";
-    return html + "</div>";
+    (c.formula || []).forEach((f) => parts.push(f));
+    return parts.filter(Boolean).join(" ").toLowerCase();
   }
+
+  function tplCard(c, i) {
+    const steps = (c.steps || []).map((s) => typeof s === "string"
+      ? `<li><span>${esc(s)}</span></li>`
+      : `<li>${s.t ? `<b>${esc(s.t)}</b>` : ""}${s.d ? `<span>${esc(s.d)}</span>` : ""}</li>`).join("");
+    const fs = (c.formula || []).filter(Boolean);
+    return `<article class="tplc">
+      <div class="tplc-h"><span class="tplc-no">${i + 1}</span><h4>${esc(c.title)}</h4></div>
+      ${c.when ? `<p class="tplc-when"><em>认题</em>${esc(c.when)}</p>` : ""}
+      ${steps ? `<ol class="tplc-steps">${steps}</ol>` : ""}
+      ${fs.length ? `<div class="tplc-f"><em>套用句式</em><div>${fs.map((f) => `<p>${esc(f)}</p>`).join("")}</div></div>` : ""}
+      ${c.tip ? `<p class="tplc-tip"><em>注意</em>${esc(c.tip)}</p>` : ""}
+    </article>`;
+  }
+
+  function renderTplHow(box) {
+    const tpl = P.book.tpl;
+    const groups = (tpl && Array.isArray(tpl.groups)) ? tpl.groups : [];
+    if (!groups.length) { box.innerHTML = `<p class="dim">暂无模板。</p>`; return; }
+    const total = groups.reduce((a, g) => a + (g.cards || []).length, 0);
+    let curG = "all", curQ = "";
+    box.innerHTML = `<p class="dim tpl-intro">${esc(tpl.intro || "")}</p>
+      <div class="tpl-tools">
+        <input id="tplq" class="tpl-q" type="search" placeholder="搜题型或关键词：评析、启示、图表、怎么办、倡议书…" aria-label="搜索答题模板">
+        <div class="tpl-chips" id="tplchips">
+          <button class="tpl-chip on" data-g="all">全部 ${total}</button>
+          ${groups.map((g) => `<button class="tpl-chip" data-g="${esc(g.id)}">${esc(g.title)} ${(g.cards || []).length}</button>`).join("")}
+        </div>
+      </div>
+      <div id="tplout"></div>`;
+    const out = P.$("#tplout", box);
+    const inp = P.$("#tplq", box);
+    const hay = new Map();
+    groups.forEach((g) => (g.cards || []).forEach((c) => hay.set(c, tplHay(c))));
+    function draw() {
+      const toks = curQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      let html = "";
+      groups.forEach((g) => {
+        if (curG !== "all" && g.id !== curG) return;
+        const cards = (g.cards || []).filter((c) => !toks.length || toks.every((t) => hay.get(c).includes(t)));
+        if (!cards.length) return;
+        html += `<section class="tpl-grp">
+          <div class="tpl-gh"><h3>${esc(g.title)}</h3>${g.sub ? `<span class="dim">${esc(g.sub)}</span>` : ""}</div>
+          <div class="tpl-list">${cards.map((c) => tplCard(c, (g.cards || []).indexOf(c))).join("")}</div></section>`;
+      });
+      out.innerHTML = html || `<p class="dim tpl-empty">没有匹配的模板，换个关键词（如「评析」「怎么办」「图表」）试试。</p>`;
+    }
+    if (inp) inp.oninput = () => { curQ = inp.value || ""; draw(); };
+    P.$$(".tpl-chip", box).forEach((b) => (b.onclick = () => {
+      curG = b.dataset.g;
+      P.$$(".tpl-chip", box).forEach((x) => x.classList.toggle("on", x === b));
+      draw();
+    }));
+    draw();
+  }
+
   P.views.examTpl = function (tab) {
     tab = TPL_TABS.some((t) => t[0] === tab) ? tab : "how";
     const B = P.book;
@@ -251,7 +263,7 @@
     P.$$(".tabs .tab", root).forEach((b) => (b.onclick = () => { location.hash = "#/exam/tpl/" + b.dataset.t; }));
     const box = P.$("#tbody", root);
     if (tab === "how") {
-      box.innerHTML = (B.tpl || []).map(renderDoc).join("");
+      renderTplHow(box);
     } else if (tab === "traps") {
       box.innerHTML = `<div class="fcards">${(B.traps || []).map((e) => `<div class="fcard ${e.verdict === "×" ? "bad" : "good"}">
         <div class="fcard-t">${e.verdict === "×" ? "❌" : "✅"} ${esc(e.stmt)}</div>

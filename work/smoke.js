@@ -104,7 +104,12 @@ function runApp(route, seed) {
   ok(B.pool.mc.length === 100 && B.pool.subj.length === 42, "题库 100 选择 + 42 主观");
   ok(B.must.every((m) => m.lesson !== "7a-1") && B.traps.every((t) => t.lesson !== "7a-1"), "必背/易错不含第 1 课");
   ok(B.recite.early.length === 52 && B.recite.outline.length === 26 && B.recite.sticker.length === 26, "背诵三组齐全");
-  ok(B.tpl.length === 2, "答题方法 2 篇");
+  ok(B.tpl && B.tpl.groups && B.tpl.groups.length === 4, "答题模板 4 组（结构化）");
+  {
+    const cards = B.tpl.groups.reduce((a, g) => a + (g.cards || []).length, 0);
+    ok(cards >= 15 && B.tpl.groups.every((g) => g.title && g.cards.every((c) => c.id && c.title && Array.isArray(c.steps) && c.steps.length)),
+      "模板卡片结构完整（" + cards + " 张）");
+  }
 }
 
 /* ---------- 2. 路由渲染 ---------- */

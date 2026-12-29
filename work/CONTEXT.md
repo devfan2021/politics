@@ -63,7 +63,7 @@
 | pool | `{mc: 100 ids, subj: 42 ids}` |
 | must / traps / quotes | 49 / 28 / 24 条（已剔 L1） |
 | recite | `{early: 52 组, outline: 26, sticker: 26}` |
-| tpl | 2 篇答题方法/模板 |
+| tpl | 结构化答题模板：4 组 18 张卡（通用框架/选择题/高频题型/其他题型），`work/tpl_7a.py` 人工整理自两份方法资料，`parse_how` 优先用 cfg.TPL |
 
 命题属性：`type` mc/short/analysis/debate/practice；`ability` info/apply/explain/argue/unknown；`lit` 字符串数组（五素养）。
 `unknown` 0 题（sm23 题干已修）。

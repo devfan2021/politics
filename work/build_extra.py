@@ -145,6 +145,9 @@ def parse_sticker(cfg):
 
 
 def parse_how(cfg):
+    # 人工整理的模板（结构化）优先；没有则回退旧文档解析
+    if getattr(cfg, "TPL", None):
+        return cfg.TPL
     docs = []
     for src in cfg.SOURCES["how"]:
         name, title = src["file"], src["title"]
